@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PHP example</title>
+    <style>
+      /* The frame has the proportions of the list, here 300 × 400. All measures depend on its width: 1vw is 3 units. */
+      body {
+        margin: 0;
+      }
+
+      /* Not the body: its background would fill the whole frame, also outside of the round corners. */
+      .case {
+        box-sizing: border-box;
+        display: grid;
+        grid-template-rows: 20vw 1fr;
+        gap: 6vw;
+        height: 100vh;
+        padding: 6vw;
+        border-radius: 7vw;
+        background: #5b4a78;
+        font: 7vw sans-serif;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+
+      output {
+        overflow: hidden;
+        padding: 0 4vw;
+        border-radius: 2vw;
+        background: #cfd3e6;
+        color: #1d2420;
+        font: 11vw/20vw monospace;
+        text-align: right;
+      }
+
+      /* Keys wait for an answer of the server. */
+      output[aria-busy='true'] {
+        color: #1d242080;
+      }
+
+      main {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 3vw;
+      }
+
+      button {
+        padding: 0;
+        border: 0;
+        border-radius: 2vw;
+        background: #f4f1ea;
+        color: #22252a;
+        font: inherit;
+        touch-action: manipulation; /* Two quick taps do not zoom. */
+      }
+
+      [data-key='C'] {
+        grid-column: span 4;
+        background: #d9694a;
+        color: #fff;
+      }
+
+      .down {
+        filter: brightness(75%);
+      }
+    </style>
+    <script type="module" src="./php-example.js"></script>
+  </head>
+  <body>
+    <div class="case">
+      <output aria-busy="false">0</output>
+      <main>
+        <button data-key="7">7</button>
+        <button data-key="8">8</button>
+        <button data-key="9">9</button>
+        <button data-key="/">÷</button>
+        <button data-key="4">4</button>
+        <button data-key="5">5</button>
+        <button data-key="6">6</button>
+        <button data-key="*">×</button>
+        <button data-key="1">1</button>
+        <button data-key="2">2</button>
+        <button data-key="3">3</button>
+        <button data-key="-">−</button>
+        <button data-key="0">0</button>
+        <button data-key=".">.</button>
+        <button data-key="=">=</button>
+        <button data-key="+">+</button>
+        <button data-key="C">C</button>
+      </main>
+    </div>
+  </body>
+</html>

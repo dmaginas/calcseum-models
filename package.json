@@ -1,0 +1,22 @@
+{
+  "name": "calcseum-models",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "check": "tsc",
+    "test:unit": "vitest run",
+    "build": "vite build",
+    "test:browser": "playwright test",
+    "test": "npm run check && npm run test:unit && npm run build && npm run test:browser"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^24.19.5",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

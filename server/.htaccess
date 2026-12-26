@@ -1,0 +1,6 @@
+# Only the site of Calcseum may show the models in a frame. The main site forbids all frames and passes this on to its
+# subdomains, so its headers go away first. Both tables of Apache can hold one. Needs the module mod_headers.
+Header unset X-Frame-Options
+Header always unset X-Frame-Options
+Header unset Content-Security-Policy
+Header always set Content-Security-Policy "frame-ancestors https://emaginasion.com https://www.emaginasion.com"

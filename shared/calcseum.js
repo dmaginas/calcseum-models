@@ -1,0 +1,96 @@
+// The side of the model in the exchange of messages with Calcseum. You may copy this file for a model of your own.
+
+const version = 1;
+
+/**
+ * A key of the computer keyboard, with the meaning that these names have in a KeyboardEvent.
+ * @typedef {{ key: string, code: string, repeat: boolean,
+ *   shiftKey: boolean, ctrlKey: boolean, altKey: boolean, metaKey: boolean }} Key
+ */
+
+/**
+ * What the model says about itself: the grey line in the menu, and its own entries.
+ * @typedef {{ engineLine?: string, menu?: { id: string, text: string, checked?: boolean }[] }} Content
+ */
+
+/**
+ * What the model does when it hears from Calcseum.
+ * @typedef {{ pressKey: (key: Key) => void, releaseKey: (key: Key) => void,
+ *   releaseAll: () => void, choose?: (id: string) => void }} Actions
+ */
+
+/**
+ * Connects the model with Calcseum. Call it when the model can be used, at the latest a few seconds after the start.
+ * @param {Content} content
+ * @param {Actions} actions
+ * @returns {(content: Content) => void} Call it when the content has changed.
+ */
+export function connect(content, actions) {
+  /** @type {string | undefined} The origin of Calcseum. Known since the message "start". */
+  let app;
+
+  /** @param {'ready' | 'update'} type */
+  function send(type) {
+    if (app) {
+      window.parent.postMessage({ calcseum: version, type, ...content }, app);
+    }
+  }
+
+  window.addEventListener('message', ({ source, origin, data }) => {
+    const isFromApp = source === window.parent && origin !== 'null' && (!app || origin === app);
+    if (!isFromApp || data?.calcseum !== version) {
+      return;
+    }
+
+    if (data.type === 'start') {
+      app = origin;
+      send('ready');
+    } else if (app) {
+      receive(data);
+    }
+  });
+
+  /** @param {{ type: string, id: string } & Key} message */
+  function receive(message) {
+    switch (message.type) {
+      case 'keydown':
+        actions.pressKey(message);
+        break;
+      case 'keyup':
+        actions.releaseKey(message);
+        break;
+      case 'release':
+        actions.releaseAll();
+        break;
+      case 'choose':
+        actions.choose?.(message.id);
+        break;
+      // Later versions of Calcseum can send further types.
+    }
+  }
+
+  // After a click into the frame, the browser gives the keys directly to the model, and not to Calcseum.
+  window.addEventListener('keydown', (event) => {
+    if (isCalculatorKey(event)) {
+      event.preventDefault();
+    }
+
+    actions.pressKey(event);
+  });
+  window.addEventListener('keyup', (event) => actions.releaseKey(event));
+  window.addEventListener('blur', () => actions.releaseAll());
+
+  return (changed) => {
+    content = changed;
+    send('update');
+  };
+}
+
+/**
+ * The browser shall not react to these keys: "/" would open the search of Firefox. Calcseum does the same.
+ * @param {Key} key
+ */
+function isCalculatorKey({ key, ctrlKey, altKey, metaKey }) {
+  const isOne = [...key].length === 1 || ['Enter', 'Backspace', 'Delete'].includes(key);
+  return isOne && !ctrlKey && !altKey && !metaKey;
+}

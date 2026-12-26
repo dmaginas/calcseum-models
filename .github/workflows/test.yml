@@ -1,0 +1,38 @@
+name: Test
+
+# "pull_request" runs the code of others without the secrets of this repository. Never change it to "pull_request_target".
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: calcseum-models
+          persist-credentials: false
+      # The browser tests show the models in the real web app.
+      - uses: actions/checkout@v7
+        with:
+          repository: dmaginas/Calcseum
+          path: Calcseum
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+        working-directory: Calcseum/web
+      - run: npm ci
+        working-directory: calcseum-models
+      - run: npx playwright install --with-deps chromium firefox webkit
+        working-directory: calcseum-models
+      # PHP is part of the image.
+      - run: npm test
+        working-directory: calcseum-models

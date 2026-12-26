@@ -1,0 +1,50 @@
+import { existsSync, globSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test } from 'vitest';
+import { guide, guideFiles, read, repository } from './guide.ts';
+
+/** REQ-38 */
+test('the guide has all files of the example, as they are in the repository', () => {
+  const files = globSync('models/example/*', { cwd: repository }).map((name) => name.replaceAll('\\', '/'));
+  const needed = [...files.filter((name) => !name.endsWith('.test.ts')), 'shared/calcseum.js'];
+  expect([...guideFiles.keys()].sort()).toEqual(needed.sort());
+  for (const [name, text] of guideFiles) {
+    expect(text, name).toBe(read(name));
+  }
+});
+
+/** REQ-38 */
+test('the guide describes each message', () => {
+  const table = guide.split('## The messages\n')[1]!.split('\n## ')[0]!;
+  const types = [...table.matchAll(/^\| `(\w+)` \| \w/gm)].slice(1).map(([, type]) => type);
+  expect(types).toEqual(['start', 'keydown', 'keyup', 'release', 'choose', 'ready', 'update']);
+  const code = read('shared/calcseum.js');
+  for (const type of types) {
+    expect(code).toContain(`'${type}'`);
+  }
+});
+
+const findHeadings = (text: string) =>
+  [...text.matchAll(/^#+ (.+)$/gm)].map(([, title]) => title!.toLowerCase().replaceAll(' ', '-'));
+
+test('the links of the documents lead to files and headings', () => {
+  for (const [folder, name] of [['docs', 'guide.md'], ['.', 'README.md'], ['.', 'CONTRIBUTING.md']] as const) {
+    const text = read(join(folder, name));
+    for (const [, target] of text.matchAll(/\]\((?!https?:)([^)]+)\)/g)) {
+      const [path, heading] = target!.split('#') as [string, string?];
+      const file = path === '' ? join(folder, name) : join(folder, path);
+      expect(existsSync(join(repository, file)), `${name}: ${target}`).toBe(true);
+      if (heading) {
+        expect(findHeadings(read(file)), `${name}: ${target}`).toContain(heading);
+      }
+    }
+  }
+});
+
+/** The frame stays empty if a header of the main site is passed on, or if one of its two addresses is missing. */
+test('the web server allows the frame for both addresses of Calcseum', () => {
+  const rules = read('server/.htaccess');
+  expect(rules).toContain('"frame-ancestors https://emaginasion.com https://www.emaginasion.com"');
+  expect(rules).toMatch(/^Header always unset X-Frame-Options$/m);
+  expect(rules).toMatch(/^Header unset X-Frame-Options$/m);
+});
