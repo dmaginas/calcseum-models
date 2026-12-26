@@ -4,3 +4,4 @@
 /test-results/
 /playwright-report/
 *.[rR][oO][mM]
+bash.exe.stackdump
