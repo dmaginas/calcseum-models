@@ -430,6 +430,8 @@ test.describe('the browser allows the sound', () => {
     /** REQ-20 */
     test('at the first touch', async ({ page, browserName }) => {
       test.skip(browserName === 'webkit' && process.platform === 'win32', noAudio);
+      // Without a sound device, only Chromium lets the time of the context run.
+      test.skip(browserName !== 'chromium' && !!process.env.CI, 'The machines of GitHub have no sound device');
       const states = await openSilently(page);
       const box = (await page.locator('iframe').boundingBox())!;
       await page.touchscreen.tap(box.x + (box.width * 98) / 680, box.y + (box.height * 720) / 1140); // GAME
