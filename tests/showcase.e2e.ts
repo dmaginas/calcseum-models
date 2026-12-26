@@ -113,6 +113,38 @@ test('the entry in the menu changes the decimal sign', async ({ page }) => {
   await expect(entry).toHaveAttribute('aria-pressed', 'true');
 });
 
+/** REQ-38, REQ-48, REQ-49 */
+test('a model gets the file of the user, also after a change of the model, until it drops it', async ({ page }) => {
+  const model = { ...measures, name: 'Reader', url: `${models}/example/test-file/` };
+  const chooseInMenu = async (name: string) => {
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await page.getByRole('listitem').getByRole('button', { name }).click();
+  };
+  const leaveAndReturn = async () => {
+    await chooseInMenu('TI-Datamath');
+    await expect(page.getByRole('group', { name: 'TI-Datamath' })).toBeVisible();
+    await chooseInMenu(model.name);
+    await expect(page.locator('footer')).toContainText('Version 1.0.0');
+    await expect(page.locator('iframe')).toBeVisible();
+  };
+
+  await open(page, model);
+  await expect(page.locator('iframe')).toBeVisible();
+  const opened = page.waitForEvent('filechooser');
+  await chooseInMenu('Open file');
+  await (await opened).setFiles({ name: 'numbers.txt', mimeType: 'text/plain', buffer: Buffer.from('1 2 3') });
+  await expect(display(page)).toHaveText('file open numbers.txt 1 2 3;');
+
+  await leaveAndReturn();
+  await expect(display(page)).toHaveText('file open numbers.txt 1 2 3;');
+
+  await chooseInMenu('Drop file');
+  await expect(display(page)).toHaveText('file open numbers.txt 1 2 3;choose drop;');
+  await leaveAndReturn();
+  await page.waitForTimeout(300); // The file would arrive now.
+  await expect(display(page)).toHaveText('');
+});
+
 /** REQ-38: only the files and the list of the guide. */
 test('the example of the guide calculates', async ({ page }) => {
   const [model] = guideList.models;

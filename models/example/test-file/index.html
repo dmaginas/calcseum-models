@@ -1,0 +1,37 @@
+<!doctype html>
+<!-- A model only for the tests: it lists the choices and the files that it gets through `shared/calcseum.js`. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>File of the user</title>
+  </head>
+  <body>
+    <output></output>
+    <script type="module">
+      import { connect } from '../../../shared/calcseum.js';
+
+      const list = (text) => (document.querySelector('output').textContent += `${text};`);
+      const ignore = () => {};
+
+      const update = connect(
+        {
+          author: 'Dimos Maginas',
+          version: '1.0.0',
+          menu: [{ id: 'open', text: 'Open file', file: true }, { id: 'drop', text: 'Drop file' }],
+        },
+        {
+          pressKey: ignore,
+          releaseKey: ignore,
+          releaseAll: ignore,
+          choose(id) {
+            list(`choose ${id}`);
+            update.forgetFile();
+          },
+          async receiveFile(id, file) {
+            list(`file ${id} ${file.name} ${await file.text()}`);
+          },
+        },
+      );
+    </script>
+  </body>
+</html>

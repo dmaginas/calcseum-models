@@ -6,7 +6,8 @@ import { guide, guideFiles, read, repository } from './guide.ts';
 /** REQ-38 */
 test('the guide has all files of the example, as they are in the repository', () => {
   const files = globSync('models/example/*', { cwd: repository }).map((name) => name.replaceAll('\\', '/'));
-  const needed = [...files.filter((name) => !name.endsWith('.test.ts')), 'shared/calcseum.js'];
+  const isForTests = (name: string) => name.endsWith('.test.ts') || name.startsWith('models/example/test-');
+  const needed = [...files.filter((name) => !isForTests(name)), 'shared/calcseum.js'];
   expect([...guideFiles.keys()].sort()).toEqual(needed.sort());
   for (const [name, text] of guideFiles) {
     expect(text, name).toBe(read(name));
@@ -17,7 +18,7 @@ test('the guide has all files of the example, as they are in the repository', ()
 test('the guide describes each message', () => {
   const table = guide.split('## The messages\n')[1]!.split('\n## ')[0]!;
   const types = [...table.matchAll(/^\| `(\w+)` \| \w/gm)].slice(1).map(([, type]) => type);
-  expect(types).toEqual(['start', 'keydown', 'keyup', 'release', 'choose', 'ready', 'update']);
+  expect(types).toEqual(['start', 'keydown', 'keyup', 'release', 'choose', 'file', 'ready', 'update', 'forget']);
   const code = read('shared/calcseum.js');
   for (const type of types) {
     expect(code).toContain(`'${type}'`);

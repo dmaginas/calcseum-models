@@ -10,30 +10,37 @@ const version = 1;
 
 /**
  * What the model says about itself: its author and its version for the label, the grey line in the menu, and its own
- * entries. Without an author or a version, Calcseum does not show the model.
- * @typedef {{ author: string, version: string, engineLine?: string, menu?: { id: string, text: string, checked?: boolean }[] }} Content
+ * entries. Without an author or a version, Calcseum does not show the model. An entry with `file: true` opens the file
+ * selection.
+ * @typedef {{ id: string, text: string, checked?: boolean, file?: boolean }} MenuEntry
+ * @typedef {{ author: string, version: string, engineLine?: string, menu?: MenuEntry[] }} Content
  */
 
 /**
- * What the model does when it hears from Calcseum.
+ * What the model does when it hears from Calcseum. `receiveFile` gets the id of the entry and the file that the user
+ * selected. The same file comes again when the user returns to the model.
  * @typedef {{ pressKey: (key: Key) => void, releaseKey: (key: Key) => void,
- *   releaseAll: () => void, choose?: (id: string) => void }} Actions
+ *   releaseAll: () => void, choose?: (id: string) => void, receiveFile?: (id: string, file: File) => void }} Actions
  */
 
 /**
  * Connects the model with Calcseum. Call it when the model can be used, at the latest a few seconds after the start.
  * @param {Content} content
  * @param {Actions} actions
- * @returns {(content: Content) => void} Call it with the whole content when the line or the entries have changed.
+ * @returns {((content: Content) => void) & { forgetFile: () => void }} Call it with the whole content when the line or the
+ *   entries have changed. Call its `forgetFile` when the model no longer needs the file, so that it does not come again.
  */
 export function connect(content, actions) {
   /** @type {string | undefined} The origin of Calcseum. Known since the message "start". */
   let app;
 
-  /** @param {'ready' | 'update'} type */
-  function send(type) {
+  /**
+   * @param {'ready' | 'update' | 'forget'} type
+   * @param {Content} [more]
+   */
+  function send(type, more) {
     if (app) {
-      window.parent.postMessage({ calcseum: version, type, ...content }, app);
+      window.parent.postMessage({ calcseum: version, type, ...more }, app);
     }
   }
 
@@ -45,13 +52,13 @@ export function connect(content, actions) {
 
     if (data.type === 'start') {
       app = origin;
-      send('ready');
+      send('ready', content);
     } else if (app) {
       receive(data);
     }
   });
 
-  /** @param {{ type: string, id: string } & Key} message */
+  /** @param {{ type: string, id: string, file: File } & Key} message */
   function receive(message) {
     switch (message.type) {
       case 'keydown':
@@ -65,6 +72,9 @@ export function connect(content, actions) {
         break;
       case 'choose':
         actions.choose?.(message.id);
+        break;
+      case 'file':
+        actions.receiveFile?.(message.id, message.file);
         break;
       // Later versions of Calcseum can send further types.
     }
@@ -81,10 +91,13 @@ export function connect(content, actions) {
   window.addEventListener('keyup', (event) => actions.releaseKey(event));
   window.addEventListener('blur', () => actions.releaseAll());
 
-  return (changed) => {
+  /** @param {Content} changed */
+  function update(changed) {
     content = changed;
-    send('update');
-  };
+    send('update', content);
+  }
+
+  return Object.assign(update, { forgetFile: () => send('forget') });
 }
 
 /**

@@ -7,6 +7,7 @@ The guide contains the whole source of a small calculator with the name "Example
 - [Try the example](#try-the-example)
 - [The example](#the-example)
 - [The messages](#the-messages)
+- [A file of the user](#a-file-of-the-user)
 - [What the page has to do](#what-the-page-has-to-do)
 - [What the server has to do](#what-the-server-has-to-do)
 - [An engine on the server](#an-engine-on-the-server)
@@ -99,30 +100,37 @@ const version = 1;
 
 /**
  * What the model says about itself: its author and its version for the label, the grey line in the menu, and its own
- * entries. Without an author or a version, Calcseum does not show the model.
- * @typedef {{ author: string, version: string, engineLine?: string, menu?: { id: string, text: string, checked?: boolean }[] }} Content
+ * entries. Without an author or a version, Calcseum does not show the model. An entry with `file: true` opens the file
+ * selection.
+ * @typedef {{ id: string, text: string, checked?: boolean, file?: boolean }} MenuEntry
+ * @typedef {{ author: string, version: string, engineLine?: string, menu?: MenuEntry[] }} Content
  */
 
 /**
- * What the model does when it hears from Calcseum.
+ * What the model does when it hears from Calcseum. `receiveFile` gets the id of the entry and the file that the user
+ * selected. The same file comes again when the user returns to the model.
  * @typedef {{ pressKey: (key: Key) => void, releaseKey: (key: Key) => void,
- *   releaseAll: () => void, choose?: (id: string) => void }} Actions
+ *   releaseAll: () => void, choose?: (id: string) => void, receiveFile?: (id: string, file: File) => void }} Actions
  */
 
 /**
  * Connects the model with Calcseum. Call it when the model can be used, at the latest a few seconds after the start.
  * @param {Content} content
  * @param {Actions} actions
- * @returns {(content: Content) => void} Call it with the whole content when the line or the entries have changed.
+ * @returns {((content: Content) => void) & { forgetFile: () => void }} Call it with the whole content when the line or the
+ *   entries have changed. Call its `forgetFile` when the model no longer needs the file, so that it does not come again.
  */
 export function connect(content, actions) {
   /** @type {string | undefined} The origin of Calcseum. Known since the message "start". */
   let app;
 
-  /** @param {'ready' | 'update'} type */
-  function send(type) {
+  /**
+   * @param {'ready' | 'update' | 'forget'} type
+   * @param {Content} [more]
+   */
+  function send(type, more) {
     if (app) {
-      window.parent.postMessage({ calcseum: version, type, ...content }, app);
+      window.parent.postMessage({ calcseum: version, type, ...more }, app);
     }
   }
 
@@ -134,13 +142,13 @@ export function connect(content, actions) {
 
     if (data.type === 'start') {
       app = origin;
-      send('ready');
+      send('ready', content);
     } else if (app) {
       receive(data);
     }
   });
 
-  /** @param {{ type: string, id: string } & Key} message */
+  /** @param {{ type: string, id: string, file: File } & Key} message */
   function receive(message) {
     switch (message.type) {
       case 'keydown':
@@ -154,6 +162,9 @@ export function connect(content, actions) {
         break;
       case 'choose':
         actions.choose?.(message.id);
+        break;
+      case 'file':
+        actions.receiveFile?.(message.id, message.file);
         break;
       // Later versions of Calcseum can send further types.
     }
@@ -170,10 +181,13 @@ export function connect(content, actions) {
   window.addEventListener('keyup', (event) => actions.releaseKey(event));
   window.addEventListener('blur', () => actions.releaseAll());
 
-  return (changed) => {
+  /** @param {Content} changed */
+  function update(changed) {
     content = changed;
-    send('update');
-  };
+    send('update', content);
+  }
+
+  return Object.assign(update, { forgetFile: () => send('forget') });
 }
 
 /**
@@ -470,17 +484,54 @@ You need this section only if you do not use `shared/calcseum.js`. Both sides se
 | `keydown` | Calcseum to model | `key`, `code`, `repeat`, `shiftKey`, `ctrlKey`, `altKey`, `metaKey` | A key of the computer keyboard goes down, or the system repeats it. The values are those of the `KeyboardEvent` |
 | `keyup` | Calcseum to model | the same | A key goes up |
 | `release` | Calcseum to model | none | All held keys go up, because Calcseum will not hear of it: the menu opens, or the window loses the focus |
-| `choose` | Calcseum to model | `id` | The user chose this entry of your menu |
+| `choose` | Calcseum to model | `id` | The user chose this entry of your menu. It does not come for an entry with `file: true` |
+| `file` | Calcseum to model | `id`, `file` | The user selected a file with this entry of your menu. `file` is a `File` object. It comes again after each `ready` |
 | `ready` | model to Calcseum | `author`, `version`, `engineLine`, `menu` | The answer to `start`. Only now the calculator becomes visible. `author` and `version` are required |
 | `update` | model to Calcseum | `engineLine`, `menu` | Line or menu have changed. Send always both; what is missing disappears. `author` and `version` stay as `ready` named them |
+| `forget` | model to Calcseum | none | You no longer need the file. Calcseum forgets it, so it does not come again |
 
 - `author` and `version` are **required** in `ready`, both as text and not empty. The label below the calculator shows them. Without one of them, Calcseum does not show your model, but the message "could not be loaded". `author` is you, and not the manufacturer of the real calculator. Choose the form of `version` yourself, for example `1.0.0`, and raise it with each change of your model.
 - The label also shows the address of your page. Calcseum takes it from its list, so you do not send it.
 - `engineLine` is the grey line in the menu that says what calculates, for example `Simulator`. You can leave it out.
-- `menu` is a list of entries with `id` and `text`, both not empty. An `id` may occur only once. With `checked`, the entry has a check mark while it is `true`. Calcseum does not change it by itself: send `update` after the choice. You can leave out `menu`.
+- `menu` is a list of entries with `id` and `text`, both not empty. An `id` may occur only once. With `checked`, the entry has a check mark while it is `true`. Calcseum does not change it by itself: send `update` after the choice. With `file: true`, the entry opens the file selection, see [A file of the user](#a-file-of-the-user); only exactly `true` counts. You can leave out `menu`.
 - Calcseum leaves out other faulty parts without a message.
 - Ignore each `type` that you do not know. Later versions of Calcseum can send more.
 - **Check the sender.** Accept a message only if its `source` is `window.parent`, and after the first `start` only from the same `origin`. Send your answers only to this origin. Calcseum also accepts messages only from your frame and only from the origin in its list. Your page cannot know whether the first `start` really comes from Calcseum, so the server has to say who may show it in a frame, see [What the server has to do](#what-the-server-has-to-do).
+
+## A file of the user
+
+A model can ask for a file, for example with data that you may not supply yourself. Your page cannot open the file selection from the menu, because the browser allows that only after a click into your page. So Calcseum opens it: mark the entry in the menu with `file: true`. With `shared/calcseum.js`, it looks like this. `readNumbers` stands for your own code, which gives `undefined` for a file that is not valid:
+
+```js
+const getContent = (engineLine) => ({
+  author: 'Your name',
+  version: '1.0.0',
+  engineLine,
+  menu: [{ id: 'open', text: 'Open file …', file: true }, { id: 'remove', text: 'Remove file' }],
+});
+
+const update = connect(getContent('No file'), {
+  // … the keys, as in the example
+  async receiveFile(id, file) {
+    const text = await file.text().catch(() => undefined);
+    const numbers = text === undefined ? undefined : readNumbers(text);
+    update(getContent(numbers ? `File: ${file.name}` : `${file.name} is not valid`));
+  },
+  choose(id) {
+    if (id === 'remove') {
+      update.forgetFile();
+      update(getContent('No file'));
+    }
+  },
+});
+```
+
+- **You get the file, not the choice.** After the selection, the message `file` comes with the `id` of the entry. `choose` does not come for this entry. If the user cancels, you hear nothing.
+- **You decide whether the file is valid.** Calcseum does not look into it and does not limit the type or the size. Tell the user in your display or in `engineLine` if you cannot use it. Reading can fail too, for example if the file was deleted, so catch the error.
+- **The file comes again after each `ready`.** Your page is loaded anew when the user returns to your model. Calcseum then passes the last file again, with its content at the selection, and without a question. So do not store it yourself.
+- **Say when you no longer need it.** `forgetFile()` sends the message `forget`. After that, the file does not come again until the user selects one. The message names no file: it always concerns the last one that the user selected. So call it when the user removes the file, and not because a file is invalid. Else a slow check of one file could drop a newer one that the user selected meanwhile.
+- **Calcseum keeps one file for each model,** only in the memory and only until its page is closed or loaded again. It sends the file to no server and gives it to no other model.
+- **Tell the user if the file leaves the browser.** Calcseum does not ask before it passes the file to you. If your page sends the file or a part of it to a server, the user has to know it before the selection: say so in the `text` of the entry, for example `Open file (sent to example.org) …`.
 
 ## What the page has to do
 
@@ -489,6 +540,7 @@ You need this section only if you do not use `shared/calcseum.js`. Both sides se
 - **Leave the background free.** What you do not paint stays transparent, and the showcase is behind it. A background of `body` fills the whole frame. Do not set a dark `color-scheme`, or the browser paints the background.
 - **Hear the keyboard twice.** While the page of Calcseum has the focus, the keys come as messages. After a click into the frame, the browser gives them directly to your page. A key never comes both ways. At `blur` of your window, all held keys go up.
 - **Count a held key once.** Ignore `keydown` with `repeat`.
+- **Say if a file leaves the browser.** If your page sends a file of the user to a server, the entry in the menu says so, see [A file of the user](#a-file-of-the-user).
 - **Do not leave your address.** If the frame shows a page of another origin, Calcseum ignores its messages.
 
 The frame has `sandbox="allow-scripts allow-same-origin"`. Your page can run scripts and use its own storage. It cannot read or navigate the page of Calcseum, open windows, submit forms, start downloads, or show `alert`.
@@ -557,7 +609,7 @@ Calcseum leaves out a faulty entry without a message. `ownServers`, beside `mode
 - No ROM, firmware, scan, photo, or manual, no code of an emulator of others, and no logo of a manufacturer.
 - A model of a real calculator behaves like it, and you can name the sources: the manual, or measurements on the device.
 - No advertising, no tracking, and nothing from a third server.
-- If the page sends to a server what the user enters, it says so.
+- If the page sends to a server what the user enters, it says so. If it sends a file of the user, the entry in the menu says so before the selection.
 - It works with mouse, touch, and keyboard, also in a window of 360 × 640 pixels.
 
 The owner can remove a model from the list at any time, for example if it no longer answers or has changed.
