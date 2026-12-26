@@ -3,3 +3,4 @@
 /.test-sites/
 /test-results/
 /playwright-report/
+*.[rR][oO][mM]

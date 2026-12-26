@@ -19,7 +19,9 @@ test('Calcseum is there, and the HP-35 has its cases', () => {
     existsSync(originals),
     `The test cases of Calcseum are not in ${originals}. Clone Calcseum beside this repository, or name its folder in CALCSEUM`,
   ).toBe(true);
-  expect(copies).toEqual(expect.arrayContaining(['models/hp-35/cases/hp-35-functions.json', 'models/hp-35/cases/hp-35.json']));
+  expect(copies).toEqual(expect.arrayContaining(
+    ['hp-35-functions', 'hp-35-rom', 'hp-35'].map((name) => `models/hp-35/cases/${name}.json`),
+  ));
 });
 
 test.each(copies)('%s is the same as in Calcseum', (copy) => {

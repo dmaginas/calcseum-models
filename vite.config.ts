@@ -4,6 +4,7 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { licences } from './licences.ts';
+import { noRoms } from './no-roms.ts';
 
 const repository = import.meta.dirname;
 const models = join(repository, 'models');
@@ -29,7 +30,7 @@ function copyFiles(): Plugin {
 export default defineConfig({
   root: models,
   base: './', // Relative paths, so that the built folder works at any place.
-  plugins: [svelte({ configFile: false }), copyFiles(), licences(repository, join(repository, 'node_modules'))],
+  plugins: [svelte({ configFile: false }), noRoms(models), copyFiles(), licences(repository, join(repository, 'node_modules'))],
   server: { port: 5180, fs: { allow: [repository] } }, // `shared` and the libraries are beside `models`.
   build: {
     outDir: join(repository, 'dist'),

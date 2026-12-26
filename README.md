@@ -8,7 +8,7 @@ Each model is a web page of its own. Calcseum shows it in a sandboxed frame and 
 
 | Path | Content |
 |---|---|
-| [models/hp-35](models/hp-35) | The HP-35 from 1972, with TypeScript and Svelte. Calcseum shows it at the first visit |
+| [models/hp-35](models/hp-35) | The HP-35 from 1972, with TypeScript and Svelte: a simulator, or an emulator with a [ROM file of the user](models/hp-35/README.md#rom-file). Calcseum shows it at the first visit |
 | [models/example](models/example) | An invented calculator in plain HTML and JavaScript. The guide explains it |
 | [models/php-example](models/php-example) | The same with an engine in PHP on the server |
 | [shared/calcseum.js](shared/calcseum.js) | The messages with Calcseum, for all models |
@@ -41,6 +41,8 @@ npm test
 To see a model in the showcase while you work on it, run `npm run dev` here and in the folder `web` of Calcseum. For that time, replace `https://calcseum-models.emaginasion.com` in `Calcseum/web/public/models.json` with `http://localhost:5180`, in `ownServers` too. Do not commit this change.
 
 The files in `models/hp-35/cases` are copies. The originals are in `tests/cases` of Calcseum: change them there first, then copy them. The tests fail while they differ. GitHub compares with the branch `main` of Calcseum, so push Calcseum first.
+
+Some unit tests of the HP-35 need its original program, version 2. They read it from `roms/hp-35-v2.rom` in the folder of Calcseum, in the form that the [README of the HP-35](models/hp-35/README.md#form-of-the-file) describes. You need the right to use this file. Without it, these tests are skipped, as on GitHub, and that is no error. Never put a ROM into this repository: Git ignores files `*.rom`, and `npm run build` stops if one is in the folder `models`.
 
 Two variables of the environment name other places: `CALCSEUM` the folder of Calcseum, and `PHP` the PHP program if it is not in the `PATH`.
 
@@ -78,4 +80,4 @@ A model appears when it is in the list `models.json` of Calcseum, without a new 
 
 The letters on the HP-35 are outlines of the fonts Arimo and Tinos, under the [SIL Open Font License](models/hp-35/arimo.glyphs.licence.txt).
 
-This repository contains no ROMs and no logos of manufacturers. Calcseum is an independent project and is not connected with any calculator manufacturer.
+This repository contains no ROMs and no logos of manufacturers. You need the right to use a ROM file that you choose. Calcseum is an independent project and is not connected with any calculator manufacturer.

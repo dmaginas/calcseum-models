@@ -32,7 +32,7 @@ const end: Hp35Key[] = ['R↓', 'R↓'];
 test('the model appears switched on, with its label and marked in the menu', async ({ page }) => {
   await open(page);
   await expect(powerSwitch(page)).toHaveAttribute('aria-checked', 'true');
-  await expect(label(page)).toHaveText(/HP-35\s*1972.*Model by Dimos Maginas\s*Version 1\.0\.0/);
+  await expect(label(page)).toHaveText(/HP-35\s*1972.*Model by Dimos Maginas\s*Version 1\.1\.0/);
 
   await page.getByRole('button', { name: 'Menu' }).click();
   await expect(page.getByRole('listitem')).toContainText(['HP-35', 'Simulator', 'Licences']);
