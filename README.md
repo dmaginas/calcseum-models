@@ -9,6 +9,7 @@ Each model is a web page of its own. Calcseum shows it in a sandboxed frame and 
 | Path | Content |
 |---|---|
 | [models/hp-35](models/hp-35) | The HP-35 from 1972, with TypeScript and Svelte: a simulator, or an emulator with a [ROM file of the user](models/hp-35/README.md#rom-file). Calcseum shows it at the first visit |
+| [models/mg-880](models/mg-880) | The Casio MG-880 from 1980, with TypeScript and Svelte: a calculator with the game Digital Invader, still without the melody mode and the sound |
 | [models/example](models/example) | An invented calculator in plain HTML and JavaScript. The guide explains it |
 | [models/php-example](models/php-example) | The same with an engine in PHP on the server |
 | [shared/calcseum.js](shared/calcseum.js) | The messages with Calcseum, for all models |
@@ -17,7 +18,7 @@ Each model is a web page of its own. Calcseum shows it in a sandboxed frame and 
 
 ## Build and test
 
-You need [Node.js](https://nodejs.org) 24 or newer and [PHP](https://www.php.net) 8.1 or newer. The tests compare the test cases of the HP-35 with those of Calcseum, and show the models in the real web app. So they also need a current Calcseum in the folder beside this one:
+You need [Node.js](https://nodejs.org) 24 or newer and [PHP](https://www.php.net) 8.1 or newer. The tests compare the test cases of the HP-35 and the MG-880 with those of Calcseum, and show the models in the real web app. So they also need a current Calcseum in the folder beside this one:
 
 ```sh
 git clone https://github.com/dmaginas/Calcseum.git
@@ -40,7 +41,7 @@ npm test
 
 To see a model in the showcase while you work on it, run `npm run dev` here and in the folder `web` of Calcseum. For that time, replace `https://calcseum-models.emaginasion.com` in `Calcseum/web/public/models.json` with `http://localhost:5180`, in `ownServers` too. Do not commit this change.
 
-The files in `models/hp-35/cases` are copies. The originals are in `tests/cases` of Calcseum: change them there first, then copy them. The tests fail while they differ. GitHub compares with the branch `main` of Calcseum, so push Calcseum first.
+The files in `models/hp-35/cases` and `models/mg-880/cases` are copies. The originals are in `tests/cases` of Calcseum: change them there first, then copy them. The tests fail while they differ. GitHub compares with the branch `main` of Calcseum, so push Calcseum first.
 
 Some unit tests of the HP-35 need its original program, version 2. They read it from `roms/hp-35-v2.rom` in the folder of Calcseum, in the form that the [README of the HP-35](models/hp-35/README.md#form-of-the-file) describes. You need the right to use this file. Without it, these tests are skipped, as on GitHub, and that is no error. Never put a ROM into this repository: Git ignores files `*.rom`, and `npm run build` stops if one is in the folder `models`.
 
@@ -52,11 +53,11 @@ The site belongs on a server of another origin than Calcseum, for example on a s
 
 The build writes `licences.txt` into the site: the licence of this repository, of each library whose code is in the site, and of each font whose letters are in it. It stops if one is missing.
 
-**Order:** upload this site first, and then the site of Calcseum with its `models.json`. Otherwise the list names a model that is not there yet, and a visitor sees a message in the place of the HP-35.
+**Order:** upload this site first, and then the site of Calcseum with its `models.json`. Otherwise the list names a model that is not there yet, and a visitor sees a message in its place.
 
 If Calcseum has another address than `emaginasion.com`, change it in `server/.htaccess` before the build.
 
-A model appears when it is in the list `models.json` of Calcseum, without a new build there. The model itself reports its author and its version, and the label in the showcase shows them with the address of the list. The [shipped list](https://github.com/dmaginas/Calcseum/blob/main/web/public/models.json) has the HP-35, but not the examples. Their entries:
+A model appears when it is in the list `models.json` of Calcseum, without a new build there. The model itself reports its author and its version, and the label in the showcase shows them with the address of the list. The [shipped list](https://github.com/dmaginas/Calcseum/blob/main/web/public/models.json) has the HP-35 and the MG-880, but not the examples. Their entries:
 
 ```json
 {
@@ -78,6 +79,6 @@ A model appears when it is in the list `models.json` of Calcseum, without a new 
 
 [MIT](LICENSE) © 2026 Dimos Maginas. The licence does not cover the name "Calcseum".
 
-The letters on the HP-35 are outlines of the fonts Arimo and Tinos, under the [SIL Open Font License](models/hp-35/arimo.glyphs.licence.txt).
+The letters on the HP-35 are outlines of the fonts Arimo and Tinos, under the [SIL Open Font License](models/hp-35/arimo.glyphs.licence.txt). Those on the MG-880 are our own drawing.
 
 This repository contains no ROMs and no logos of manufacturers. You need the right to use a ROM file that you choose. Calcseum is an independent project and is not connected with any calculator manufacturer.

@@ -545,7 +545,7 @@ const update = connect(getContent('No file'), {
 
 The frame has `sandbox="allow-scripts allow-same-origin"`. Your page can run scripts and use its own storage. It cannot read or navigate the page of Calcseum, open windows, submit forms, start downloads, or show `alert`.
 
-**Storage:** all models on `calcseum-models.emaginasion.com` have the same origin, so they share one `localStorage`: each can read and change what the others store. Begin each name with the name of your folder, for example `example.high-score`, and store nothing secret. Do not read or set cookies either: a cookie for the domain `emaginasion.com` would reach the main site. A browser can also refuse the storage, above all for a page of another website in a frame. Each access can then throw an exception; your calculator has to work without it.
+**Storage:** all models on `calcseum-models.emaginasion.com` have the same origin, so they share one `localStorage`: each can read and change what the others store. Begin each name with the name of your folder, for example `example.high-score`, and store nothing secret. The Casio MG-880 keeps its high score this way, see [high-score.ts](../models/mg-880/high-score.ts). Do not read or set cookies either: a cookie for the domain `emaginasion.com` would reach the main site. A browser can also refuse the storage, above all for a page of another website in a frame. Each access can then throw an exception; your calculator has to work without it.
 
 ## What the server has to do
 
