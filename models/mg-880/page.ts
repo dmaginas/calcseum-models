@@ -46,8 +46,10 @@ export const findCode = (page: Page): Frame => page.frames().find((frame) => fra
 
 export const display = (page: Page) => model(page).getByRole('img');
 
-/** The position OFF or CAL of the switch. */
-export const position = (page: Page, name: 'OFF' | 'CAL') => model(page).getByRole('radio', { name });
+/** The positions of the switch, as the drawing names them. */
+export type PositionName = 'OFF' | 'Melody' | 'CAL';
+
+export const position = (page: Page, name: PositionName) => model(page).getByRole('radio', { name });
 
 export const findKey = (page: Page, key: Mg880Key) => model(page).locator(`[data-key="${key}"]`);
 
@@ -66,6 +68,19 @@ export async function click(page: Page, ...keys: Mg880Key[]): Promise<void> {
     await findKey(page, key).click();
   }
 }
+
+/** Chooses a model or an entry of the model in the menu. */
+export async function choose(page: Page, name: string): Promise<void> {
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('listitem').getByRole('button', { name }).click();
+}
+
+/** Hides the page of the model, or shows it again, as another tab of the browser would. */
+export const setHidden = (page: Page, hidden: boolean): Promise<void> =>
+  findCode(page).evaluate((hidden) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
 
 /** The place in the window for a place in the drawing. */
 export async function locate(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {

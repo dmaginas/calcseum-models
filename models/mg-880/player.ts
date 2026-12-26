@@ -130,12 +130,13 @@ export class Player {
 }
 
 /**
- * The parts of a tone with frequency, volume, and length: `495 100% 0.03s`. A sweep has two frequencies, and a gap has none.
- * No parts are `silence`.
+ * The parts of a tone with frequency, volume, and length: `495 100% 0.03s`. A sweep has two frequencies, a gap has none, and
+ * an open part has no length. No parts are `silence`.
  */
-function describeTone(tone: Tone): string {
+export function describeTone(tone: Tone): string {
   return tone.map(({ startFrequency, endFrequency, volume, seconds }) => {
     const frequency = startFrequency === endFrequency ? startFrequency : `${startFrequency}-${endFrequency}`;
-    return `${volume === 0 ? 'gap' : `${frequency} ${volume * 100}%`} ${seconds}s`;
+    const sound = volume === 0 ? 'gap' : `${frequency} ${Math.round(volume * 100)}%`;
+    return seconds === undefined ? `${sound} open` : `${sound} ${seconds}s`;
   }).join(', ') || 'silence';
 }

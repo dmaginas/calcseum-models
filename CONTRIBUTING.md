@@ -21,7 +21,7 @@ You may bring a calculator into this repository with a pull request. The [guide]
 - If the desktop app of Calcseum has the same calculator, copy its test cases from `tests/cases` there into the folder `cases` of your model, without a change. The tests compare both.
 - The model reports your name as its author, and its version. Raise the version with each change of the model. Calcseum shows both on the label, and it does not show a model without them.
 - Nothing is loaded from other servers, and nothing is sent to them.
-- All models of this repository share one storage in the browser. Begin each name in `localStorage` with the name of your folder, and do not touch the names of the others. Set no cookies.
+- All models of this repository share one storage in the browser. Begin each name in `localStorage` with the name of your folder, and do not touch the names of the others. The only exception is the common choice for the [sound](docs/guide.md#sound). Set no cookies.
 - The pull request contains the [entry for the list](docs/guide.md#the-entry-in-the-list) in its description. The owner enters it after the publication.
 
 ## Test

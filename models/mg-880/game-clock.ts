@@ -1,4 +1,4 @@
-/** If the browser delivers no frame for a while, the game makes up only this much, in milliseconds. */
+/** If the browser delivers no frame for a while, the game and the song make up only this much, in milliseconds. */
 const longestStep = 100;
 
 /** Measures the time between the frames and passes it on. While it is stopped, as on a hidden page, no time passes. */

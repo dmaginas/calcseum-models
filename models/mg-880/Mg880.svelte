@@ -1,6 +1,6 @@
 <!--
-  @component The MG-880: passes the time, the keys, and the computer keyboard to the engine, shows its display, and keeps
-  the high score.
+  @component The MG-880: passes the time, the keys, and the computer keyboard to the engine, shows its display, plays its
+  tones, and keeps the high score.
 -->
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
@@ -16,15 +16,27 @@
   import LiquidCrystalDisplay from './LiquidCrystalDisplay.svelte';
   import ModeSwitch from './ModeSwitch.svelte';
   import { Mg880Simulator } from './simulator';
+  import { SoundOutput } from './sound-output';
   import type { SwitchPosition } from './switch-position';
+  import { silence, type Tone } from './tone';
 
-  /** `nextDigit` gives the next invader of the game, 0 to 9. */
-  let { nextDigit }: { nextDigit: () => number } = $props();
+  interface Props {
+    /** Gives the next invader of the game, 0 to 9. */
+    nextDigit: () => number;
+
+    /** At the start. Later, `turnSound` changes it. */
+    startsWithSound: boolean;
+  }
+
+  let { nextDigit, startsWithSound }: Props = $props();
 
   const highScore = new HighScore();
   let savedHighScore = highScore.read();
-  const simulator = new Mg880Simulator(untrack(() => nextDigit), savedHighScore);
+  const simulator = new Mg880Simulator(untrack(() => nextDigit), savedHighScore, play);
   const clock = new GameClock(() => performance.now(), (time) => simulator.advance(time));
+
+  const output = new SoundOutput();
+  let isSoundOn = untrack(() => startsWithSound);
 
   let display = $state(simulator.display);
   let isGameOver = $state(false);
@@ -44,12 +56,37 @@
     return stop;
   });
 
-  /** The game stands still while the page is hidden, and does not catch up. */
+  /**
+   * The game and the song stand still while the page is hidden, and do not catch up. A tone of the game and a held note do
+   * not come back.
+   */
   function followVisibility(): void {
     stop();
-    if (!document.hidden) {
+    if (document.hidden) {
+      play(silence);
+    } else {
       clock.start();
       frame = requestAnimationFrame(advance);
+      play(simulator.songTone);
+    }
+  }
+
+  function play(tone: Tone): void {
+    if (isSoundOn) {
+      output.play(tone);
+    }
+  }
+
+  /** The song goes on without sound, so it is heard again from its current beat. */
+  export function turnSound(isOn: boolean): void {
+    isSoundOn = isOn;
+    output.play(isOn ? simulator.songTone : silence);
+  }
+
+  /** Call it after each action of the user had its effect. */
+  function unlockSound(): void {
+    if (isSoundOn) {
+      output.unlock();
     }
   }
 
@@ -69,6 +106,8 @@
     if (!computerKey.repeat && !held.has(identifyKey(computerKey))) {
       hold(identifyKey(computerKey), findCalculatorKey(computerKey));
     }
+
+    unlockSound();
   }
 
   export function releaseComputerKey(computerKey: Key): void {
@@ -77,10 +116,12 @@
     } else {
       release(identifyKey(computerKey));
     }
+
+    unlockSound();
   }
 
   export function releaseHeldKeys(): void {
-    held = new Map();
+    [...held.keys()].forEach(release);
   }
 
   /** The place of the key stays the same when Shift changes meanwhile. Virtual keyboards have no places. */
@@ -107,15 +148,30 @@
     }
   }
 
+  /** The key goes up when nothing else holds it. */
   function release(source: string): void {
+    const key = held.get(source);
     if (held.has(source)) {
       held = new Map([...held].filter(([other]) => other !== source));
     }
+
+    if (key && ![...held.values()].includes(key)) {
+      simulator.release(key);
+    }
+  }
+
+  function releasePointer(event: PointerEvent): void {
+    release(identifyPointer(event));
+    unlockSound();
   }
 
   function moveSwitch(position: SwitchPosition): void {
     clock.tick(); // A game that is over by now keeps its high score.
     simulator.moveSwitch(position);
+    if (position === 'melody' && isSoundOn) {
+      output.open(); // Before the first note
+    }
+
     showState();
   }
 
@@ -129,7 +185,7 @@
 </script>
 
 <svelte:window
-  onpointerup={(event) => release(identifyPointer(event))}
+  onpointerup={releasePointer}
   onpointercancel={(event) => release(identifyPointer(event))}
 />
 <svelte:document onvisibilitychange={followVisibility} />

@@ -9,11 +9,11 @@ Each model is a web page of its own. Calcseum shows it in a sandboxed frame and 
 | Path | Content |
 |---|---|
 | [models/hp-35](models/hp-35) | The HP-35 from 1972, with TypeScript and Svelte: a simulator, or an emulator with a [ROM file of the user](models/hp-35/README.md#rom-file). Calcseum shows it at the first visit |
-| [models/mg-880](models/mg-880) | The Casio MG-880 from 1980, with TypeScript and Svelte: a calculator with the game Digital Invader, still without the melody mode and the sound |
+| [models/mg-880](models/mg-880) | The Casio MG-880 from 1980, with TypeScript and Svelte: a calculator with the game Digital Invader, a melody mode, and sound |
 | [models/example](models/example) | An invented calculator in plain HTML and JavaScript. The guide explains it |
 | [models/php-example](models/php-example) | The same with an engine in PHP on the server |
 | [shared/calcseum.js](shared/calcseum.js) | The messages with Calcseum, for all models |
-| [docs/guide.md](docs/guide.md) | The guide for authors: messages, server, admission |
+| [docs/guide.md](docs/guide.md) | The guide for authors: messages, sound, server, admission |
 | [server/.htaccess](server/.htaccess) | Rules for the web server: only Calcseum may show the models in a frame |
 
 ## Build and test

@@ -1,7 +1,6 @@
 <!--
   @component The switch OFF, melody, CAL: three ovals, joined by lines to the positions of a slider in a slot
-  (mg880-look.md, Switch). A press on the oval OFF or CAL, or on its third of the slot, moves it there directly. The melody
-  mode is still missing, so its oval and its third do nothing.
+  (mg880-look.md, Switch). A press on an oval, or on its third of the slot, moves it there directly.
 -->
 <script lang="ts">
   import { dark, light } from './drawing';
@@ -15,11 +14,14 @@
   const third = slot.width / 3;
 
   const choices = [
-    { position: 'off', name: 'OFF', x: 67, labelWidth: 32, color: '#7A7458', slotX: slot.x },
-    { position: 'calculator', name: 'CAL', x: 246, labelWidth: 34, color: '#40609A', slotX: slot.x + 2 * third },
+    { position: 'off', name: 'OFF', x: 67, labelWidth: 32, color: '#7A7458', slotX: slot.x, sliderX: 132 },
+    { position: 'melody', name: 'Melody', x: 156.5, color: '#E04E0A', slotX: slot.x + third, sliderX: 157 },
+    {
+      position: 'calculator', name: 'CAL', x: 246, labelWidth: 34, color: '#40609A', slotX: slot.x + 2 * third, sliderX: 182,
+    },
   ] as const;
 
-  const sliderX = $derived(position === 'off' ? 132 : 182);
+  const sliderX = $derived(choices.find((choice) => choice.position === position)!.sliderX);
 
   function press(event: PointerEvent, chosen: SwitchPosition): void {
     if (event.button === 0) {
@@ -34,16 +36,6 @@
 <rect data-part="slider" x={sliderX - 14} y="587" width="28" height="46" rx="3" fill="#3A3933" />
 <rect x={sliderX - 2} y="591" width="4" height="38" fill="#8A8C86" />
 
-<!-- The sign of the melody mode: a plain eighth note, our own drawing. -->
-<g data-part="melody">
-  <rect x={156.5 - oval.width / 2} {...oval} fill="#E04E0A" />
-  <path
-    d="M 158.5,503.5 V 484.2 C 159.5,489 166,489.5 164,496.5"
-    fill="none" stroke={light} stroke-width="2.4" stroke-linecap="square" stroke-linejoin="round"
-  />
-  <ellipse cx="154" cy="504.6" rx="5.7" ry="4.4" fill={light} />
-</g>
-
 <g role="radiogroup" aria-label="Mode">
   {#each choices as choice (choice.position)}
     <!-- The computer keyboard belongs to the window, so the switch takes no focus. -->
@@ -55,7 +47,16 @@
       onpointerdown={(event) => press(event, choice.position)}
     >
       <rect x={choice.x - oval.width / 2} {...oval} fill={choice.color} />
-      <LineLabel text={choice.name} x={choice.x} y={496} width={choice.labelWidth} color={light} stroke={2} />
+      {#if choice.position === 'melody'}
+        <!-- A plain eighth note, our own drawing. -->
+        <path
+          d="M 158.5,503.5 V 484.2 C 159.5,489 166,489.5 164,496.5"
+          fill="none" stroke={light} stroke-width="2.4" stroke-linecap="square" stroke-linejoin="round"
+        />
+        <ellipse cx="154" cy="504.6" rx="5.7" ry="4.4" fill={light} />
+      {:else}
+        <LineLabel text={choice.name} x={choice.x} y={496} width={choice.labelWidth} color={light} stroke={2} />
+      {/if}
     </g>
   {/each}
 </g>

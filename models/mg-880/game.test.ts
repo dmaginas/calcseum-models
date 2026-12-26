@@ -536,7 +536,7 @@ test('one long time equals many short ones', () => {
   expect(one.display[1]).toBe('=');
 });
 
-/** REQ-14. mg880-behaviour.md, Sound; the time is that of video A. Nothing plays the tones yet. */
+/** REQ-14. mg880-behaviour.md, Sound; the time is that of video A. */
 describe('tones', () => {
   const hit = '1088 100% 0.05s';
   const miss = '495 100% 0.03s';
@@ -658,28 +658,36 @@ describe('tones', () => {
   /** 51 to 57 s: 13 changes of the sight without a tone. The other keys do nothing: own choice. */
   test('AIM and the keys without effect are silent', () => {
     const player = startRound1('5');
-    player.press(...mg880Keys.filter((key) => key !== '+' && key !== 'AC'));
+    for (const key of mg880Keys.filter((key) => key !== '+' && key !== 'AC')) {
+      player.press(key);
+      player.game.release(key);
+    }
+
     expect(player.takeTones()).toEqual([]);
   });
 
   /** Own choice: calculating in the position CAL is silent. */
   test('the calculator is silent', () => {
     const player = new Player();
-    player.press(...mg880Keys.filter((key) => key !== 'GAME' && key !== 'AC'));
+    for (const key of mg880Keys.filter((key) => key !== 'GAME' && key !== 'AC')) {
+      player.press(key);
+      player.game.release(key);
+    }
+
     player.press('AC', '6', '÷', '0', '=', 'GAME');
     expect(player.display).toBe('E      0.');
     expect(player.takeTones().filter((tone) => tone !== 'silence')).toEqual([]);
   });
 
   /** Own choice: AC and the switch end each tone at once. */
-  test.each(['AC', 'the switch'])('%s ends a tone', (way) => {
+  test.each(['AC', 'melody', 'off'] as const)('%s ends a tone', (way) => {
     const player = startRound1();
     player.waitUntil(() => player.display === '  000000');
     expect(player.takeTones()).toEqual([lostLife]);
     if (way === 'AC') {
       player.press('AC');
     } else {
-      player.game.moveSwitch('off');
+      player.game.moveSwitch(way);
     }
 
     expect(player.takeTones()).toEqual(['silence']);

@@ -1,18 +1,21 @@
 import { Mg880Calculator } from './calculator';
 import { Mg880Game } from './game';
 import type { Mg880Key } from './key';
+import { Mg880Melody } from './melody';
 import type { SwitchPosition } from './switch-position';
 import { silence, type Tone } from './tone';
 
 const darkDisplay = '        ';
+const songDisplay = '       ≡';
 
 /**
- * The MG-880 without a user interface: its switch, its calculator, and its game, which share the keys and the display. The
- * melody mode is still missing. The behaviour and its sources are in mg880-behaviour.md, see README.md.
+ * The MG-880 without a user interface: its switch, its calculator, its game, and its melody mode, which share the keys, the
+ * display, and the sound. The behaviour and its sources are in mg880-behaviour.md, see README.md.
  */
 export class Mg880Simulator {
   readonly #calculator = new Mg880Calculator();
   readonly #game: Mg880Game;
+  readonly #melody: Mg880Melody;
   readonly #onTone: (tone: Tone) => void;
   #switchPosition: SwitchPosition = 'calculator';
 
@@ -24,6 +27,7 @@ export class Mg880Simulator {
   constructor(nextDigit: () => number, highScore = 0, onTone: (tone: Tone) => void = () => {}) {
     this.#onTone = onTone;
     this.#game = new Mg880Game(nextDigit, highScore, onTone);
+    this.#melody = new Mg880Melody(onTone);
   }
 
   get switchPosition(): SwitchPosition {
@@ -49,30 +53,64 @@ export class Mg880Simulator {
     return this.#calculator.hasMemory;
   }
 
-  /** The 8 positions; a decimal point belongs to the digit before it. */
+  /** The rest of the note that the song plays now, for a listener who begins to hear it meanwhile. */
+  get songTone(): Tone {
+    return this.#melody.songTone;
+  }
+
+  /** The 8 positions; a decimal point belongs to the digit before it. The song shows only `≡`, three bars. */
   get display(): string {
     if (this.#switchPosition === 'off') {
       return darkDisplay;
     }
 
+    if (this.#melody.isSongPlaying) {
+      return songDisplay;
+    }
+
     return this.#game.isOn ? this.#game.display : this.#calculator.display;
   }
 
-  /** OFF clears everything but the high score. */
+  /** Between melody and CAL, the calculation and the memory stay. OFF clears everything but the high score. */
   moveSwitch(position: SwitchPosition): void {
-    if (position !== this.#switchPosition) {
-      this.#switchPosition = position;
-      this.#clear();
+    if (position === this.#switchPosition) {
+      return;
+    }
+
+    this.#switchPosition = position;
+    this.#melody.stop();
+    this.#game.press('AC');
+    if (position === 'off') {
+      this.#calculator.press('AC');
     }
   }
 
   press(key: Mg880Key): void {
-    if (this.#switchPosition === 'off') {
-      return;
+    if (this.#switchPosition === 'calculator') {
+      this.#pressInCalculatorMode(key);
+    } else if (this.#melody.isSongPlaying) {
+      this.#pressDuringSong(key);
+    } else if (this.#switchPosition === 'melody') {
+      this.#pressInMelodyMode(key);
     }
+  }
 
+  /** The key goes up. Only a note of the melody mode ends with it. */
+  release(key: Mg880Key): void {
+    this.#melody.releaseKey(key);
+  }
+
+  /** Lets the time pass, in milliseconds. Only the game and the song need it. */
+  advance(milliseconds: number): void {
+    this.#game.advance(milliseconds);
+    this.#melody.advance(milliseconds);
+  }
+
+  #pressInCalculatorMode(key: Mg880Key): void {
     if (key === 'AC') {
-      this.#clear();
+      this.#game.press(key);
+      this.#calculator.press(key);
+      this.#onTone(silence);
     } else if (this.#game.isOn) {
       this.#game.press(key);
     } else if (key !== 'GAME') {
@@ -83,14 +121,24 @@ export class Mg880Simulator {
     }
   }
 
-  /** Lets the time pass, in milliseconds. Only the game needs it. */
-  advance(milliseconds: number): void {
-    this.#game.advance(milliseconds);
+  #pressInMelodyMode(key: Mg880Key): void {
+    if (key !== 'GAME') {
+      this.#melody.pressKey(key);
+      this.#calculator.press(key);
+    } else if (!this.#calculator.isError) {
+      this.#calculator.clearCalculation(); // The memory stays.
+      this.#melody.startSong();
+    }
   }
 
-  #clear(): void {
-    this.#game.press('AC');
-    this.#calculator.press('AC');
-    this.#onTone(silence);
+  #pressDuringSong(key: Mg880Key): void {
+    if (Mg880Melody.isNoteKey(key)) {
+      this.#pressInMelodyMode(key);
+    } else if (key === 'GAME' || key === 'AC') {
+      this.#melody.stop();
+      if (key === 'AC') {
+        this.#calculator.press(key);
+      }
+    }
   }
 }

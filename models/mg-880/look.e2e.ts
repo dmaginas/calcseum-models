@@ -283,6 +283,9 @@ test.describe('drawing', () => {
       ];
     };
     expect(await readSlider()).toEqual(Array(2).fill([false, false, true]));
+    await position(page, 'Melody').click();
+    await expect(position(page, 'Melody')).toHaveAttribute('aria-checked', 'true');
+    expect(await readSlider()).toEqual([[false, true, false], [false, true, false]]);
     await position(page, 'OFF').click();
     await expectDisplay(page, '');
     expect(await readSlider()).toEqual(Array(2).fill([true, false, false]));

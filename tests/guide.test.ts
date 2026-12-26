@@ -29,7 +29,10 @@ const findHeadings = (text: string) =>
   [...text.matchAll(/^#+ (.+)$/gm)].map(([, title]) => title!.toLowerCase().replaceAll(' ', '-'));
 
 test('the links of the documents lead to files and headings', () => {
-  for (const [folder, name] of [['docs', 'guide.md'], ['.', 'README.md'], ['.', 'CONTRIBUTING.md'], ['models/hp-35', 'README.md']] as const) {
+  const documents = [
+    ['docs', 'guide.md'], ['.', 'README.md'], ['.', 'CONTRIBUTING.md'], ['models/hp-35', 'README.md'], ['models/mg-880', 'README.md'],
+  ] as const;
+  for (const [folder, name] of documents) {
     const text = read(join(folder, name));
     for (const [, target] of text.matchAll(/\]\((?!https?:)([^)]+)\)/g)) {
       const [path, heading] = target!.split('#') as [string, string?];

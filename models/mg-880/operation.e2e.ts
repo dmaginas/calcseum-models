@@ -1,8 +1,8 @@
 import { expect, type Page, test } from '@playwright/test';
 import { type Mg880Key, mg880Keys } from './key';
 import {
-  click, clickAt, display, drawing, expectDisplay, expectReady, findCode, findKey, focusModel, label, model, open, position,
-  sendKey,
+  choose, click, clickAt, display, drawing, expectDisplay, expectReady, findCode, findKey, focusModel, label, locate, model,
+  open, position, type PositionName, sendKey, setHidden,
 } from './page';
 
 /** The numbers of the requirements are those of epic-web-version. */
@@ -13,7 +13,7 @@ test('the model appears in the position CAL, with its label and marked in the me
   await expect(position(page, 'CAL')).toHaveAttribute('aria-checked', 'true');
   await expect(position(page, 'OFF')).toHaveAttribute('aria-checked', 'false');
   await expect(label(page).locator('p')).toHaveText([
-    'Casio MG-880 1980', 'Model by Dimos Maginas Version 1.0.0', /^http:\/\/127\.0\.0\.1:\d+\/mg-880\/$/,
+    'Casio MG-880 1980', 'Model by Dimos Maginas Version 1.1.0', /^http:\/\/127\.0\.0\.1:\d+\/mg-880\/$/,
   ]);
 
   await page.getByRole('button', { name: 'Menu' }).click();
@@ -63,6 +63,18 @@ test.describe('4 − 6 = is −2', () => {
       await expectDisplay(page, '-2.');
       await expect(model(page).locator('[data-down=true]')).toHaveCount(0);
       expect(await drawing(page).evaluate((svg) => getComputedStyle(svg).touchAction)).toBe('manipulation');
+
+      await position(page, 'Melody').tap();
+      await expect(position(page, 'Melody')).toHaveAttribute('aria-checked', 'true');
+      await expectDisplay(page, '-2.');
+
+      await position(page, 'CAL').tap();
+      await expect(position(page, 'CAL')).toHaveAttribute('aria-checked', 'true');
+      const third = await locate(page, 157, 610); // The middle third of the slot
+      await page.touchscreen.tap(third.x, third.y);
+      await expect(position(page, 'Melody')).toHaveAttribute('aria-checked', 'true');
+      await expect(model(page).locator('[data-part=slider]')).toHaveAttribute('x', '143');
+      await expectDisplay(page, '-2.');
 
       await position(page, 'OFF').tap();
       await expectDisplay(page, '');
@@ -130,21 +142,20 @@ test('a held computer key goes up when the window loses the focus', async ({ pag
 });
 
 /** REQ-18; mg880-look.md, Switch. */
-test('the ovals and the thirds of the slot move the switch, but those of the melody mode do nothing', async ({ page }) => {
+test('the ovals and the thirds of the slot move the switch, and melody and CAL keep the number', async ({ page }) => {
   await open(page);
   await click(page, '7');
-  const expectPosition = async (name: 'OFF' | 'CAL', text: string) => {
+  const expectPosition = async (name: PositionName, text: string) => {
     await expect(position(page, name)).toHaveAttribute('aria-checked', 'true');
     await expect(model(page).locator('[aria-checked=true]')).toHaveCount(1);
-    await expect(model(page).locator('[data-part=slider]')).toHaveAttribute('x', name === 'OFF' ? '118' : '168');
+    await expect(model(page).locator('[data-part=slider]')).toHaveAttribute('x', { OFF: '118', Melody: '143', CAL: '168' }[name]);
     await expectDisplay(page, text);
   };
-  // Firefox cuts the place of the mouse to whole pixels, so each one is 2 pixels away from the next third.
-  const melody: [x: number, y: number][] = [[156.5, 496], [154, 504], [156.5, 466], [145, 600], [169, 638]];
-  const others: [number, number][] = [
-    [100, 550], [200, 545], [67, 545], [112, 494], [27, 465], [60, 610], [230, 610], [300, 540], [340, 160], // The case
+  type Place = [x: number, y: number];
+  const front: Place[] = [
+    [100, 550], [200, 545], [67, 545], [112, 494], [27, 465], [60, 610], [230, 610], [300, 540], [340, 160],
   ];
-  for (const [x, y] of [...melody, ...others]) {
+  for (const [x, y] of front) {
     await clickAt(page, x, y);
     await expectPosition('CAL', '7.');
   }
@@ -154,35 +165,45 @@ test('the ovals and the thirds of the slot move the switch, but those of the mel
     await expectPosition('CAL', '7.');
   }
 
-  const off = [[67, 496], [30, 496], [112, 600], [137, 600]] as const;
-  const calculator = [[246, 496], [284, 496], [177, 600], [202, 580]] as const;
-  for (const [i, [x, y]] of off.entries()) {
-    await clickAt(page, x, y);
+  // Firefox cuts the place of the mouse to whole pixels, so each one is 2 pixels away from the next third.
+  const off: Place[] = [[67, 496], [30, 496], [112, 600], [137, 600]];
+  const melody: Place[] = [[156.5, 496], [154, 504], [145, 600], [169, 638]];
+  const calculator: Place[] = [[246, 496], [284, 496], [177, 600], [202, 580]];
+  for (const i of off.keys()) {
+    await clickAt(page, ...melody[i]!);
+    await expectPosition('Melody', '7.');
+    await clickAt(page, ...calculator[i]!);
+    await expectPosition('CAL', '7.');
+    await clickAt(page, ...off[i]!);
     await expectPosition('OFF', '');
-    for (const place of melody) {
-      await clickAt(page, place[0], place[1]);
-      await expectPosition('OFF', '');
-    }
-
     await click(page, '5');
     await expectPosition('OFF', '');
-    await clickAt(page, calculator[i]![0], calculator[i]![1]);
-    await expectPosition('CAL', '0.');
+    await clickAt(page, ...melody[i]!);
+    await expectPosition('Melody', '0.');
+    await click(page, '7');
+  }
+});
+
+/** REQ-18. Video A, 42 to 46 s; the other direction: own choice. */
+test('a calculation goes on after a move between melody and CAL', async ({ page }) => {
+  await open(page);
+  await position(page, 'Melody').click();
+  for (const name of ['CAL', 'Melody'] as const) {
+    await click(page, '2', '+');
+    await position(page, name).click();
+    await click(page, '3', '=');
+    await expectDisplay(page, '5.');
   }
 });
 
 /** REQ-04, REQ-18: on the return, the MG-880 starts again. */
 test('after a change to another model and back, there are no earlier numbers', async ({ page }) => {
-  const choose = async (name: string) => {
-    await page.getByRole('button', { name: 'Menu' }).click();
-    await page.getByRole('listitem').getByRole('button', { name }).click();
-  };
   await open(page);
   await click(page, '5', 'M+');
   await expectDisplay(page, 'M 5.');
-  await choose('TI-Datamath');
+  await choose(page, 'TI-Datamath');
   await expect(page.getByRole('group', { name: 'TI-Datamath' })).toBeVisible();
-  await choose('Casio MG-880');
+  await choose(page, 'Casio MG-880');
   await expectReady(page);
 });
 
@@ -304,15 +325,10 @@ test.describe('game', () => {
     await openGame(page, '12');
     await press(page, 'g', '000000');
     await waitFor(page, (text) => text === '0≡     1');
-    const setHidden = (hidden: boolean) => findCode(page).evaluate((hidden) => {
-      Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
-      document.dispatchEvent(new Event('visibilitychange'));
-    }, hidden);
-
-    await setHidden(true);
+    await setHidden(page, true);
     await pass(page, 10_000);
     await expectDisplay(page, '0≡     1');
-    await setHidden(false);
+    await setHidden(page, false);
     await pass(page, 100);
     await expectDisplay(page, '0≡     1'); // It does not catch up.
     await waitFor(page, (text) => text === '0≡    12');

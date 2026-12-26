@@ -8,6 +8,7 @@ The guide contains the whole source of a small calculator with the name "Example
 - [The example](#the-example)
 - [The messages](#the-messages)
 - [A file of the user](#a-file-of-the-user)
+- [Sound](#sound)
 - [What the page has to do](#what-the-page-has-to-do)
 - [What the server has to do](#what-the-server-has-to-do)
 - [An engine on the server](#an-engine-on-the-server)
@@ -533,6 +534,23 @@ const update = connect(getContent('No file'), {
 - **Calcseum keeps one file for each model,** only in the memory and only until its page is closed or loaded again. It sends the file to no server and gives it to no other model.
 - **Tell the user if the file leaves the browser.** Calcseum does not ask before it passes the file to you. If your page sends the file or a part of it to a server, the user has to know it before the selection: say so in the `text` of the entry, for example `Open file (sent to example.org) …`.
 
+## Sound
+
+Your page plays its sound itself, for example with the [Web Audio API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API). There is no message for it. The Casio MG-880 shows it: [sound-output.ts](../models/mg-880/sound-output.ts) plays its tones, and [sound-choice.ts](../models/mg-880/sound-choice.ts) reads and stores the choice of the user. Calculate your tones, and do not use a recording of an original.
+
+- **A browser allows sound only after an action of the user.** The frame has `allow="autoplay"`, so in Chrome and Edge a click or a key in the page of Calcseum counts too. Create the `AudioContext` at the first tone, and not when your page loads.
+- **A touch counts only when the finger goes up.** If you start a tone when the finger goes down, the context can stay `suspended`, and the browser does not try again by itself. So call `resume()` again at each `pointerup` and at each key while the state is not `running`.
+- **Work without sound.** `AudioContext` can be missing, its constructor can throw, and `resume()` can fail or never answer. Your calculator then goes on silently, without a message.
+- **Be silent while the page is hidden.** At `visibilitychange`, end the tone if `document.hidden` is `true`.
+- **An iPhone that is set to silent stays silent.** Safari does that by default. Leave it so.
+- **Offer the entry `Sound` in your menu,** with a check mark that shows its state:
+
+```js
+menu: [{ id: 'sound', text: 'Sound', checked: isSoundOn }]
+```
+
+**The choice counts for all models of this repository.** It is in `localStorage` under the name `calcseum-models.sound`, with the value `on` or `off`. Read it when your page starts. If it is missing, has another value, or cannot be read, the sound is on. Store it when the user chooses the entry, and end the current tone at once if the sound is now off. If the browser refuses to store it, keep the choice until your page is closed. A model on a server of its own cannot read this name; it stores its own choice.
+
 ## What the page has to do
 
 - **Answer in time.** Calcseum waits 10 seconds from the choice until `ready`. After that it shows a message in the place of your calculator. Until `ready`, your page is hidden, so do not wait for an animation.
@@ -543,9 +561,9 @@ const update = connect(getContent('No file'), {
 - **Say if a file leaves the browser.** If your page sends a file of the user to a server, the entry in the menu says so, see [A file of the user](#a-file-of-the-user).
 - **Do not leave your address.** If the frame shows a page of another origin, Calcseum ignores its messages.
 
-The frame has `sandbox="allow-scripts allow-same-origin"`. Your page can run scripts and use its own storage. It cannot read or navigate the page of Calcseum, open windows, submit forms, start downloads, or show `alert`.
+The frame has `sandbox="allow-scripts allow-same-origin"` and `allow="autoplay"`. Your page can run scripts, use its own storage, and play [sound](#sound). It cannot read or navigate the page of Calcseum, open windows, submit forms, start downloads, or show `alert`.
 
-**Storage:** all models on `calcseum-models.emaginasion.com` have the same origin, so they share one `localStorage`: each can read and change what the others store. Begin each name with the name of your folder, for example `example.high-score`, and store nothing secret. The Casio MG-880 keeps its high score this way, see [high-score.ts](../models/mg-880/high-score.ts). Do not read or set cookies either: a cookie for the domain `emaginasion.com` would reach the main site. A browser can also refuse the storage, above all for a page of another website in a frame. Each access can then throw an exception; your calculator has to work without it.
+**Storage:** all models on `calcseum-models.emaginasion.com` have the same origin, so they share one `localStorage`: each can read and change what the others store. Begin each name with the name of your folder, for example `example.high-score`, and store nothing secret. The only exception is `calcseum-models.sound`, the common choice for the [sound](#sound). The Casio MG-880 keeps its high score this way, see [high-score.ts](../models/mg-880/high-score.ts). Do not read or set cookies either: a cookie for the domain `emaginasion.com` would reach the main site. A browser can also refuse the storage, above all for a page of another website in a frame. Each access can then throw an exception; your calculator has to work without it.
 
 ## What the server has to do
 

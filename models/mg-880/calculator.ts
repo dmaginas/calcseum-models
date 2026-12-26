@@ -91,7 +91,7 @@ export class Mg880Calculator {
         this.#clear();
         break;
       case 'AC':
-        this.#clearCalculation();
+        this.clearCalculation();
         this.#memory = zero;
         this.#isError = false;
         break;
@@ -101,7 +101,7 @@ export class Mg880Calculator {
   }
 
   /** Clears everything but the memory. */
-  #clearCalculation(): void {
+  clearCalculation(): void {
     this.#pending = undefined;
     this.#constant = undefined;
     this.#show(zero, 'finished');
@@ -226,7 +226,7 @@ export class Mg880Calculator {
     if (this.#state === 'entered') {
       this.#show(zero, 'cleared');
     } else {
-      this.#clearCalculation();
+      this.clearCalculation();
     }
   }
 }
