@@ -8,6 +8,7 @@ Each model is a web page of its own. Calcseum shows it in a sandboxed frame and 
 
 | Path | Content |
 |---|---|
+| [models/hp-35](models/hp-35) | The HP-35 from 1972, with TypeScript and Svelte. Calcseum shows it at the first visit |
 | [models/example](models/example) | An invented calculator in plain HTML and JavaScript. The guide explains it |
 | [models/php-example](models/php-example) | The same with an engine in PHP on the server |
 | [shared/calcseum.js](shared/calcseum.js) | The messages with Calcseum, for all models |
@@ -16,7 +17,7 @@ Each model is a web page of its own. Calcseum shows it in a sandboxed frame and 
 
 ## Build and test
 
-You need [Node.js](https://nodejs.org) 24 or newer and [PHP](https://www.php.net) 8.1 or newer. The browser tests show the models in the real web app, so they also need Calcseum in the folder beside this one:
+You need [Node.js](https://nodejs.org) 24 or newer and [PHP](https://www.php.net) 8.1 or newer. The tests compare the test cases of the HP-35 with those of Calcseum, and show the models in the real web app. So they also need a current Calcseum in the folder beside this one:
 
 ```sh
 git clone https://github.com/dmaginas/Calcseum.git
@@ -31,10 +32,15 @@ npm test
 
 | Command | What it does |
 |---|---|
+| `npm run dev` | Shows the models while you work on them, for example `http://localhost:5180/hp-35/`; a change appears at once. The PHP example does not work there |
 | `npm run check` | Checks the types |
-| `npm run test:unit` | Tests the engines and the guide, fast |
+| `npm run test:unit` | Tests the engines and the guide, and compares the test cases with Calcseum, fast |
 | `npm run build` | Builds the site into `dist` |
 | `npm run test:browser` | Tests the built site in the showcase; build it first |
+
+To see a model in the showcase while you work on it, run `npm run dev` here and in the folder `web` of Calcseum. For that time, replace `https://calcseum-models.emaginasion.com` in `Calcseum/web/public/models.json` with `http://localhost:5180`, in `ownServers` too. Do not commit this change.
+
+The files in `models/hp-35/cases` are copies. The originals are in `tests/cases` of Calcseum: change them there first, then copy them. The tests fail while they differ. GitHub compares with the branch `main` of Calcseum, so push Calcseum first.
 
 Two variables of the environment name other places: `CALCSEUM` the folder of Calcseum, and `PHP` the PHP program if it is not in the `PATH`.
 
@@ -42,9 +48,13 @@ Two variables of the environment name other places: `CALCSEUM` the folder of Cal
 
 The site belongs on a server of another origin than Calcseum, for example on a subdomain. Copy the content of `dist` there, with the hidden file `.htaccess`, and delete the old content first. Nothing has to be configured on an Apache server that has the module `mod_headers` and allows `.htaccess` files. Another web server ignores `.htaccess`; give it the same headers in its own configuration. The PHP example needs PHP on the server, all others only send files.
 
+The build writes `licences.txt` into the site: the licence of this repository, of each library whose code is in the site, and of each font whose letters are in it. It stops if one is missing.
+
+**Order:** upload this site first, and then the site of Calcseum with its `models.json`. Otherwise the list names a model that is not there yet, and a visitor sees a message in the place of the HP-35.
+
 If Calcseum has another address than `emaginasion.com`, change it in `server/.htaccess` before the build.
 
-A model appears when it is in the list `models.json` of Calcseum, without a new build there. The model itself reports its author and its version, and the label in the showcase shows them with the address of the list. The entries of the examples:
+A model appears when it is in the list `models.json` of Calcseum, without a new build there. The model itself reports its author and its version, and the label in the showcase shows them with the address of the list. The [shipped list](https://github.com/dmaginas/Calcseum/blob/main/web/public/models.json) has the HP-35, but not the examples. Their entries:
 
 ```json
 {
@@ -65,5 +75,7 @@ A model appears when it is in the list `models.json` of Calcseum, without a new 
 ## License
 
 [MIT](LICENSE) © 2026 Dimos Maginas. The licence does not cover the name "Calcseum".
+
+The letters on the HP-35 are outlines of the fonts Arimo and Tinos, under the [SIL Open Font License](models/hp-35/arimo.glyphs.licence.txt).
 
 This repository contains no ROMs and no logos of manufacturers. Calcseum is an independent project and is not connected with any calculator manufacturer.
