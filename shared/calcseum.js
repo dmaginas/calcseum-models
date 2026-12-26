@@ -9,8 +9,9 @@ const version = 1;
  */
 
 /**
- * What the model says about itself: the grey line in the menu, and its own entries.
- * @typedef {{ engineLine?: string, menu?: { id: string, text: string, checked?: boolean }[] }} Content
+ * What the model says about itself: its author and its version for the label, the grey line in the menu, and its own
+ * entries. Without an author or a version, Calcseum does not show the model.
+ * @typedef {{ author: string, version: string, engineLine?: string, menu?: { id: string, text: string, checked?: boolean }[] }} Content
  */
 
 /**
@@ -23,7 +24,7 @@ const version = 1;
  * Connects the model with Calcseum. Call it when the model can be used, at the latest a few seconds after the start.
  * @param {Content} content
  * @param {Actions} actions
- * @returns {(content: Content) => void} Call it when the content has changed.
+ * @returns {(content: Content) => void} Call it with the whole content when the line or the entries have changed.
  */
 export function connect(content, actions) {
   /** @type {string | undefined} The origin of Calcseum. Known since the message "start". */

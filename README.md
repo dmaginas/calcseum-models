@@ -44,7 +44,7 @@ The site belongs on a server of another origin than Calcseum, for example on a s
 
 If Calcseum has another address than `emaginasion.com`, change it in `server/.htaccess` before the build.
 
-A model appears when it is in the list `models.json` of Calcseum, without a new build there. The entries of the examples:
+A model appears when it is in the list `models.json` of Calcseum, without a new build there. The model itself reports its author and its version, and the label in the showcase shows them with the address of the list. The entries of the examples:
 
 ```json
 {

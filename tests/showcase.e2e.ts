@@ -26,8 +26,14 @@ async function type(page: Page, keys: string): Promise<void> {
   }
 }
 
-/** REQ-41, REQ-39 */
+/** REQ-41, REQ-39, REQ-46 */
 for (const model of [example, phpExample]) {
+  test(`the label of the ${model.name} names author, version, and address`, async ({ page }) => {
+    await open(page, model);
+    const label = page.locator('footer p');
+    await expect(label).toHaveText([`${model.name} 2026`, 'Model by Dimos Maginas Version 1.0.0', model.url]);
+  });
+
   test.describe(`${model.name}: 12 + 3 = is 15`, () => {
     test.use({ hasTouch: true });
 
@@ -114,7 +120,7 @@ test('the example of the guide calculates', async ({ page }) => {
   await open(page, { ...model!, url });
   await page.getByRole('dialog').getByRole('button', { name: 'Load' }).click();
   await expect(display(page)).toBeVisible();
-  await expect(page.locator('footer')).toContainText('by Your name');
+  await expect(page.locator('footer')).toContainText('Model by Dimos Maginas Version 1.0.0');
   await type(page, '12+3=');
   await expect(display(page)).toHaveText('15');
 });

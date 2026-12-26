@@ -72,7 +72,7 @@ window.addEventListener('pointerup', (event) => release(`pointer ${event.pointer
 window.addEventListener('pointercancel', (event) => release(`pointer ${event.pointerId}`));
 
 connect(
-  { engineLine: 'PHP on the server' },
+  { author: 'Dimos Maginas', version: '1.0.0', engineLine: 'PHP on the server' },
   {
     pressKey({ key, code, repeat, ctrlKey, altKey, metaKey }) {
       const name = names.get(key) ?? key;

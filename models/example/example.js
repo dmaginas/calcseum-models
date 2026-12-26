@@ -47,6 +47,8 @@ window.addEventListener('pointerup', (event) => release(`pointer ${event.pointer
 window.addEventListener('pointercancel', (event) => release(`pointer ${event.pointerId}`));
 
 const getContent = () => ({
+  author: 'Dimos Maginas',
+  version: '1.0.0',
   engineLine: 'Simulator',
   menu: [{ id: 'comma', text: 'Decimal comma', checked: hasComma }],
 });

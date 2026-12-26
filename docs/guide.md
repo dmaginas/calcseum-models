@@ -72,7 +72,7 @@ Then start Calcseum and open the address that the command shows, for example `ht
 npm run dev
 ```
 
-Choose "Example" in the menu. Calcseum asks first, because the model comes from another server. Try `12 + 3 =` with the mouse and with the computer keyboard, and the entry "Decimal comma" in the menu.
+In `models/example/example.js`, put your own name as `author`. Choose "Example" in the menu. Calcseum asks first, because the model comes from another server. Try `12 + 3 =` with the mouse and with the computer keyboard, and the entry "Decimal comma" in the menu.
 
 Addresses with `http` work only for `localhost` and `127.0.0.1`, and only while Calcseum itself runs there. For all others, `https` is necessary.
 
@@ -98,8 +98,9 @@ const version = 1;
  */
 
 /**
- * What the model says about itself: the grey line in the menu, and its own entries.
- * @typedef {{ engineLine?: string, menu?: { id: string, text: string, checked?: boolean }[] }} Content
+ * What the model says about itself: its author and its version for the label, the grey line in the menu, and its own
+ * entries. Without an author or a version, Calcseum does not show the model.
+ * @typedef {{ author: string, version: string, engineLine?: string, menu?: { id: string, text: string, checked?: boolean }[] }} Content
  */
 
 /**
@@ -112,7 +113,7 @@ const version = 1;
  * Connects the model with Calcseum. Call it when the model can be used, at the latest a few seconds after the start.
  * @param {Content} content
  * @param {Actions} actions
- * @returns {(content: Content) => void} Call it when the content has changed.
+ * @returns {(content: Content) => void} Call it with the whole content when the line or the entries have changed.
  */
 export function connect(content, actions) {
   /** @type {string | undefined} The origin of Calcseum. Known since the message "start". */
@@ -423,6 +424,8 @@ window.addEventListener('pointerup', (event) => release(`pointer ${event.pointer
 window.addEventListener('pointercancel', (event) => release(`pointer ${event.pointerId}`));
 
 const getContent = () => ({
+  author: 'Dimos Maginas',
+  version: '1.0.0',
   engineLine: 'Simulator',
   menu: [{ id: 'comma', text: 'Decimal comma', checked: hasComma }],
 });
@@ -455,7 +458,10 @@ const update = connect(getContent(), {
 You need this section only if you do not use `shared/calcseum.js`. Both sides send messages with `postMessage`. Each message is an object with `calcseum: 1`, the version, and a `type`:
 
 ```js
-{ calcseum: 1, type: 'ready', engineLine: 'Simulator', menu: [{ id: 'comma', text: 'Decimal comma', checked: false }] }
+{
+  calcseum: 1, type: 'ready', author: 'Your name', version: '1.0.0',
+  engineLine: 'Simulator', menu: [{ id: 'comma', text: 'Decimal comma', checked: false }],
+}
 ```
 
 | `type` | Direction | Further content | Meaning |
@@ -465,12 +471,14 @@ You need this section only if you do not use `shared/calcseum.js`. Both sides se
 | `keyup` | Calcseum to model | the same | A key goes up |
 | `release` | Calcseum to model | none | All held keys go up, because Calcseum will not hear of it: the menu opens, or the window loses the focus |
 | `choose` | Calcseum to model | `id` | The user chose this entry of your menu |
-| `ready` | model to Calcseum | `engineLine`, `menu` | The answer to `start`. Only now the calculator becomes visible |
-| `update` | model to Calcseum | `engineLine`, `menu` | Line or menu have changed. Send always both; what is missing disappears |
+| `ready` | model to Calcseum | `author`, `version`, `engineLine`, `menu` | The answer to `start`. Only now the calculator becomes visible. `author` and `version` are required |
+| `update` | model to Calcseum | `engineLine`, `menu` | Line or menu have changed. Send always both; what is missing disappears. `author` and `version` stay as `ready` named them |
 
+- `author` and `version` are **required** in `ready`, both as text and not empty. The label below the calculator shows them. Without one of them, Calcseum does not show your model, but the message "could not be loaded". `author` is you, and not the manufacturer of the real calculator. Choose the form of `version` yourself, for example `1.0.0`, and raise it with each change of your model.
+- The label also shows the address of your page. Calcseum takes it from its list, so you do not send it.
 - `engineLine` is the grey line in the menu that says what calculates, for example `Simulator`. You can leave it out.
 - `menu` is a list of entries with `id` and `text`, both not empty. An `id` may occur only once. With `checked`, the entry has a check mark while it is `true`. Calcseum does not change it by itself: send `update` after the choice. You can leave out `menu`.
-- Calcseum leaves out faulty parts without a message.
+- Calcseum leaves out other faulty parts without a message.
 - Ignore each `type` that you do not know. Later versions of Calcseum can send more.
 - **Check the sender.** Accept a message only if its `source` is `window.parent`, and after the first `start` only from the same `origin`. Send your answers only to this origin. Calcseum also accepts messages only from your frame and only from the origin in its list. Your page cannot know whether the first `start` really comes from Calcseum, so the server has to say who may show it in a frame, see [What the server has to do](#what-the-server-has-to-do).
 
@@ -536,8 +544,8 @@ There are two ways. In both, the owner of Calcseum decides, and enters the model
 |---|---|
 | `name` | The name in the menu and on the label. No other model may have it, also not in upper or lower case |
 | `year` | The year or decade on the label, as text: `"1974"` or `"1970s"` |
-| `author` | The menu and the label show it as "by …". Can be left out |
-| `url` | The complete address of the page |
+| `author` | The menu shows it as "by …". Can be left out. The label shows the author that your page reports |
+| `url` | The complete address of the page. The label shows it |
 | `width`, `height` | The proportions of the calculator, as numbers above 0 |
 | `startHeight` | The largest height in CSS pixels |
 
@@ -560,7 +568,8 @@ The owner can remove a model from the list at any time, for example if it no lon
 |---|---|
 | It is missing in the menu | The entry is faulty: a name is taken, `year` is a number and not a text, a measure is missing, or the address has `http` or the origin of Calcseum. A comma too many makes the whole list unreadable |
 | The message "could not be loaded" after 10 seconds, and the console names `X-Frame-Options` or `frame-ancestors` | The server forbids the frame, see [What the server has to do](#what-the-server-has-to-do) |
-| The same message without such a hint | The page does not send `ready`. Open its address alone and look for errors in the console. A redirect to another origin has the same effect |
+| The same message at once | The page sends `ready` without `author` or without `version`, or one of them is empty or no text |
+| The same message after 10 seconds without such a hint | The page does not send `ready`. Open its address alone and look for errors in the console. A redirect to another origin has the same effect |
 | The model appears, but the keyboard works only after a click on it | The page ignores the messages `keydown` and `keyup` |
 | A key counts twice | The page reacts to `keydown` and also to the `click` of a button that has the focus. Prevent the default of the key, as the example does |
 | The model is cut off | The page does not adapt to the size of its window, or its proportions are not those of the list |
