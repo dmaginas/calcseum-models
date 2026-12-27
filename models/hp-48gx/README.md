@@ -5,17 +5,52 @@ The HP 48GX from 1993: an emulator that runs the original program from a [ROM fi
 - [Hardware](https://github.com/dmaginas/Calcseum/blob/main/_bmad-output/epic-hp-48gx/hp48gx-hardware.md): the memory map, the registers, the timers, the display, and the keys that the emulator has to reproduce, from public descriptions.
 - [Behaviour](https://github.com/dmaginas/Calcseum/blob/main/_bmad-output/epic-hp-48gx/hp48gx-behaviour.md): the cases from the guides of HP, and how the emulator is checked.
 
-The processor is the Saturn of [shared/saturn](../../shared/saturn). The engine here is a port of `src/Calcseum.Hp48gx` of Calcseum, without memory cards, sound, objects from files, and a memory that is kept between visits. The drawing is plain for now: rectangles and labels in a font of the system, without the labels beside the keys. The computer keyboard does not work yet; press the keys with the mouse or a finger.
+The processor is the Saturn of [shared/saturn](../../shared/saturn). The engine here is a port of `src/Calcseum.Hp48gx` of Calcseum, without memory cards, sound, objects from files, and a memory that is kept between visits. The drawing and the computer keyboard are those of the desktop plugin `src/Calcseum.Hp48gx.Plugin`, after the [look](https://github.com/dmaginas/Calcseum/blob/main/_bmad-output/epic-hp-48gx/hp48gx-look.md): "Calcseum" stands in the place of the logo, and the small picture above 128K RAM is left out. See [Operation](#operation).
 
 | Path | Content |
 |---|---|
 | `emulator.ts`, `machine.ts`, `memory-map.ts`, `rom-file.ts`, … | The emulator, and the reader of the ROM file. They know nothing of the page and have no clock |
 | `real-time.ts` | Gives the emulator the time of the device, frame by frame |
 | `Hp48gx.svelte` and the other `*.svelte` | The drawing and the operation |
+| `drawing.ts`, `key-places.ts`, `key-labels.ts`, `front-labels.ts`, `label-part.ts` | The measures, the places of the keys, and the labels, with the names of the desktop plugin |
+| `computer-keyboard.ts` | The keys of the computer keyboard |
+| `*.glyphs.ts` | The outlines of the letters, with the licence of their font beside them; `extract-glyphs.py` writes them |
 | `main.ts` | The connection with Calcseum, with the author, the version, and the entries for the ROM file |
 | `own-rom.ts`, `machines.ts` | Programs of our own, with which the tests check the emulator without a ROM |
 | `original-program.ts`, `display-reader.ts`, `shared-cases.ts` | The tests with the original program: they read the text of the display |
 | `cases` | The test cases, a copy |
+| `test-display`, `page.ts` | A page only for the tests: the case and the display with any picture, which does not get into the site; and the helpers of the tests |
+
+## Operation
+
+- Press the keys with the mouse or a finger. A key counts when it goes down and stays down as long as you hold it; you can hold several at the same time. A finger may also touch the gap beside a key: the nearer key counts, as on the HP-35.
+- The calculator fills the window. Where a pixel of the display comes within 1 % of a whole number of screen pixels, each of its 131 × 64 pixels gets exactly that number, so that all are squares of the same size; otherwise they are drawn as measured, slightly soft at the edges, as in the desktop app.
+- The contrast, the back, the card slots, and the sound are missing.
+
+### Computer keyboard
+
+All keys also work on the computer keyboard, as in the desktop app. One rule covers the letters: a letter presses the key beside which it stands in white. So after α, you simply type text.
+
+| Computer keyboard | Calculator key |
+|---|---|
+| 0 to 9, also on the number pad | the digit |
+| . or , | . |
+| + − * / | + − × ÷ |
+| A to F | the six menu keys below the display |
+| G to X | the key with this white letter, for example S for SIN and N for STO |
+| Y, Z | +/−, EEX |
+| ' | ' |
+| Space | SPC |
+| Enter | ENTER |
+| Backspace, Delete | ⬅, DEL |
+| Arrow keys | ◀ ▶ ▲ ▼ |
+| Page Up, Page Down | left shift ↰, right shift ↱ |
+| Home | α |
+| Esc | ON, CANCEL |
+
+The character counts, not the place of the key, so the keys work on each keyboard layout, and upper and lower case are the same. A computer key holds its key as long as it is down, so Esc and C together are ON-C, which stops the program and clears the stack. A key that the system repeats counts once. With Ctrl, Alt, or the Windows or Command key, nothing happens. Tab presses no key: it moves the focus, so that the menu of Calcseum stays reachable without a mouse. When the page loses the keyboard or the menu of Calcseum opens, all keys go up. Esc closes the menu while it is open, and presses ON only while it is closed.
+
+An example from the User's Guide: `4.7`, Enter, `2.1`, W shows `25.7872779682`, which is 4.7 to the power of 2.1. W is the key yˣ.
 
 ## ROM file
 
@@ -52,3 +87,13 @@ The bare processor of [shared/saturn](../../shared/saturn), with nothing but mem
 `cases` is a copy of `tests/cases/hp-48gx.json` of Calcseum, so that the desktop app and this model pass the same cases. Each case names its source. Change the original first, then copy it. `npm run test:unit` fails while the files differ.
 
 The cases need the original program, revision K. The tests read it from `roms/gxrom-k` in the folder of Calcseum, where Git ignores it. You need the right to use this file. Without it, these tests are skipped, as on GitHub, and that is no error. Never put a ROM into this repository. Git ignores files `*.rom`, and `npm run build` stops if one is in the folder `models`, but a file without this ending, such as `gxrom-k`, gets past both.
+
+## Letters
+
+The labels and the notice are paths, so that the browser loads no font. `extract-glyphs.py` takes the letters from the fonts Arimo and Tinos of the desktop plugin and writes them with their licences into this folder. Run it only if a label needs a letter that is missing, and add the letter in the script first. Signs such as ∠, ↵, the arrows, and the roots are drawn as paths of their own, as in the desktop plugin. The script needs [uv](https://docs.astral.sh/uv/) and Calcseum in the folder beside this repository, or in the one that `CALCSEUM` names:
+
+```sh
+uv run --no-project --with fonttools models/hp-48gx/extract-glyphs.py
+```
+
+The letters are under the SIL Open Font License, see the files `*.glyphs.licence.txt` beside the outlines.

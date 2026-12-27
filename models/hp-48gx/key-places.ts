@@ -11,6 +11,12 @@ export interface KeyPlace {
 
   /** The place of the cap while nothing presses the key. */
   cap: Box;
+
+  /**
+   * For a finger: the opening and half of the gap to each neighbour, at the outer edges as much as inside, as on the
+   * HP-35. The mouse needs the key itself.
+   */
+  touchArea: Box;
 }
 
 /** What the cap leaves free of its opening: left, top, right, bottom. */
@@ -25,7 +31,7 @@ const narrowPlaces = [72, 189, 306.5, 424, 541, 658.5];
 /** The left edges in the rows with five keys. */
 const widePlaces = [72, 205.5, 348, 490.5, 632.5];
 
-function create(key: Hp48gxKey, area: Box, label: string): KeyPlace {
+function create(key: Hp48gxKey, area: Box, label: string): Omit<KeyPlace, 'touchArea'> {
   const cap = {
     x: area.x + gap.left,
     y: area.y + gap.top,
@@ -43,7 +49,7 @@ const wide = (key: Hp48gxKey, row: number, column: number, label: string) =>
   create(key, { x: widePlaces[column]!, y: rows[row]!, width: column === 0 ? 86 : 111, height: 67 }, label);
 
 /** The keys from top to bottom, each row from left to right. */
-export const keyPlaces: readonly KeyPlace[] = [
+const openings = [
   narrow('A', 0, 0, 'A'),
   narrow('B', 0, 1, 'B'),
   narrow('C', 0, 2, 'C'),
@@ -94,3 +100,29 @@ export const keyPlaces: readonly KeyPlace[] = [
   wide('Space', 8, 3, 'SPC'),
   wide('Add', 8, 4, '+'),
 ];
+
+/** The rows of keys, each from left to right. */
+const rowsOfKeys = rows.map((y) => openings.filter(({ area }) => area.y === y));
+
+/** The keys from top to bottom, each row from left to right. */
+export const keyPlaces: readonly KeyPlace[] = rowsOfKeys.flatMap((row, i) => {
+  const above = rowsOfKeys[i - 1]?.[0]?.area;
+  const below = rowsOfKeys[i + 1]?.[0]?.area;
+  const { y, height } = row[0]!.area;
+  const halfAbove = above ? (y - above.y - above.height) / 2 : undefined;
+  const halfBelow = below ? (below.y - y - height) / 2 : undefined;
+  const top = halfAbove ?? halfBelow!;
+  const bottom = halfBelow ?? halfAbove!;
+
+  /** Half of the gap behind each key but the last one */
+  const halfGaps = row.slice(1).map(({ area }, j) => (area.x - row[j]!.area.x - row[j]!.area.width) / 2);
+  return row.map((place, j) => {
+    const left = halfGaps[j - 1] ?? halfGaps[j]!;
+    const right = halfGaps[j] ?? left;
+    const { area } = place;
+    return {
+      ...place,
+      touchArea: { x: area.x - left, y: area.y - top, width: left + area.width + right, height: top + area.height + bottom },
+    };
+  });
+});

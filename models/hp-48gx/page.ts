@@ -46,8 +46,9 @@ export const drawing = (page: Page) => model(page).getByRole('group', { name });
 
 /** Without a valid ROM file, the display says so, and there is no picture. */
 export async function expectNotice(page: Page): Promise<void> {
-  await expect(model(page).getByText('ROM FILE MISSING')).toBeVisible();
-  await expect(model(page).getByText('Choose it in the menu')).toBeVisible();
+  // The lines are outlines of letters; each is a picture with its text as name.
+  await expect(model(page).getByRole('img', { name: 'ROM FILE MISSING' })).toBeVisible();
+  await expect(model(page).getByRole('img', { name: 'Choose it in the menu' })).toBeVisible();
   await expect(display(page)).toHaveCount(0);
 }
 
@@ -110,4 +111,21 @@ export const setHidden = (page: Page, hidden: boolean): Promise<void> =>
 export async function locate(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
   const box = (await drawing(page).boundingBox())!;
   return { x: box.x + (x * box.width) / drawingSize.width, y: box.y + (y * box.height) / drawingSize.height };
+}
+
+/** Lists the calculator keys that go down from now on, each time it is called those since the call before. */
+export async function recordKeys(page: Page): Promise<() => Promise<string[]>> {
+  const list = await findCode(page).evaluateHandle(() => {
+    const keys: string[] = [];
+    new MutationObserver((changes) => {
+      for (const { target } of changes) {
+        const { down, key } = (target as SVGElement).dataset;
+        if (down === 'true') {
+          keys.push(key!);
+        }
+      }
+    }).observe(document.body, { subtree: true, attributeFilter: ['data-down'] });
+    return keys;
+  });
+  return () => list.evaluate((keys) => keys.splice(0));
 }

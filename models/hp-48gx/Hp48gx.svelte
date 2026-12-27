@@ -1,10 +1,12 @@
 <!--
   @component The HP 48GX: passes the keys to the emulator and shows its picture. It gives the emulator the time of the
-  device in each frame. Without a valid ROM file, nothing runs, and the display says so. The drawing is plain: story 14
-  gives it the true look and the computer keyboard.
+  device in each frame. Without a valid ROM file, nothing runs, and the display says so. The drawing is that of the
+  desktop plugin (hp48gx-look.md).
 -->
 <script lang="ts">
   import { onDestroy } from 'svelte';
+  import type { Key } from '../../shared/calcseum.js';
+  import { findCalculatorKey } from './computer-keyboard';
   import CalculatorKey from './CalculatorKey.svelte';
   import CaseDrawing from './CaseDrawing.svelte';
   import { drawingSize } from './drawing';
@@ -21,7 +23,7 @@
 
   let frame = 0;
 
-  /** What holds which calculator key down: a mouse or a finger. */
+  /** What holds which calculator key down: a mouse, a finger, or a computer key. */
   let held: ReadonlyMap<string, Hp48gxKey> = $state.raw(new Map());
 
   const downKeys = $derived(new Set(held.values()));
@@ -42,10 +44,26 @@
     followVisibility();
   }
 
-  /** The computer keyboard is not part of this drawing yet (story 14). */
-  export function pressComputerKey(): void {}
+  /**
+   * A computer key holds its calculator key while it is down (hp48gx-behaviour.md, section 6). The system repeats a key
+   * that is held down; it counts once. The place of the key stays the same when Shift changes meanwhile; virtual
+   * keyboards have no places.
+   */
+  export function pressComputerKey(computerKey: Key): void {
+    const source = `computer ${computerKey.code || computerKey.key}`;
+    const key = findCalculatorKey(computerKey);
+    if (!computerKey.repeat && key && !held.has(source)) {
+      changeHeld(new Map(held).set(source, key));
+    }
+  }
 
-  export function releaseComputerKey(): void {}
+  export function releaseComputerKey(computerKey: Key): void {
+    if (computerKey.key === 'Meta') {
+      releaseHeldKeys(); // macOS does not report the other keys that go up while this one is down.
+    } else {
+      release(`computer ${computerKey.code || computerKey.key}`);
+    }
+  }
 
   export function releaseHeldKeys(): void {
     changeHeld(new Map());
@@ -141,8 +159,9 @@
   /* The drawing keeps its proportions and fits into the frame. */
   div {
     position: relative;
-    width: min(100vw, calc(100vh * 808 / 1797));
-    aspect-ratio: 808 / 1797;
+    /* A little more than the proportions, so that a frame of exactly them is filled to its edges, without rounding. */
+    width: min(100vw, calc(100vh * 808 / 1797 + 0.1px));
+    height: min(100vh, calc(100vw * 1797 / 808 + 0.1px));
     margin: auto;
     touch-action: manipulation; /* Two quick taps do not zoom. */
     user-select: none;
