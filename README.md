@@ -10,6 +10,7 @@ Each model is a web page of its own. Calcseum shows it in a sandboxed frame and 
 |---|---|
 | [models/hp-35](models/hp-35) | The HP-35 from 1972, with TypeScript and Svelte: a simulator, or an emulator with a [ROM file of the user](models/hp-35/README.md#rom-file). Calcseum shows it at the first visit |
 | [models/mg-880](models/mg-880) | The Casio MG-880 from 1980, with TypeScript and Svelte: a calculator with the game Digital Invader, a melody mode, and sound |
+| [models/hp-48gx](models/hp-48gx) | The HP 48GX from 1993, with TypeScript and Svelte: an emulator of the original program, on the Saturn of `shared/saturn`, with a [ROM file of the user](models/hp-48gx/README.md#rom-file). Without one, it shows a notice |
 | [models/el-531th](models/el-531th) | The Sharp EL-531TH of the 2010s, with TypeScript and Svelte: a scientific calculator with whole equations, functions, fractions, times, number bases, and statistics |
 | [models/example](models/example) | An invented calculator in plain HTML and JavaScript. The guide explains it |
 | [models/php-example](models/php-example) | The same with an engine in PHP on the server |
@@ -20,7 +21,7 @@ Each model is a web page of its own. Calcseum shows it in a sandboxed frame and 
 
 ## Build and test
 
-You need [Node.js](https://nodejs.org) 24 or newer and [PHP](https://www.php.net) 8.1 or newer. The tests compare the test cases of the HP-35, the MG-880, and the EL-531TH with those of Calcseum, and show the models in the real web app. So they also need a current Calcseum in the folder beside this one:
+You need [Node.js](https://nodejs.org) 24 or newer and [PHP](https://www.php.net) 8.1 or newer. The tests compare the test cases of the HP-35, the MG-880, the EL-531TH, and the HP 48GX with those of Calcseum, and show the models in the real web app. So they also need a current Calcseum in the folder beside this one:
 
 ```sh
 git clone https://github.com/dmaginas/Calcseum.git
@@ -43,11 +44,11 @@ npm test
 
 To see a model in the showcase while you work on it, run `npm run dev` here and in the folder `web` of Calcseum. For that time, replace `https://calcseum-models.emaginasion.com` in `Calcseum/web/public/models.json` with `http://localhost:5180`, in `ownServers` too. Do not commit this change.
 
-The files in `models/hp-35/cases`, `models/mg-880/cases`, `models/el-531th/cases`, and `shared/saturn/cases` are copies. The originals are in `tests/cases` of Calcseum: change them there first, then copy them. The tests fail while they differ. GitHub compares with the branch `main` of Calcseum, so push Calcseum first.
+The files in `models/hp-35/cases`, `models/mg-880/cases`, `models/el-531th/cases`, `models/hp-48gx/cases`, and `shared/saturn/cases` are copies. The originals are in `tests/cases` of Calcseum: change them there first, then copy them. The tests fail while they differ. GitHub compares with the branch `main` of Calcseum, so push Calcseum first.
 
 To measure the speed of the Saturn processor by hand, run `npx vite shared/saturn/throughput --host` and open the address that it shows, also on a phone in the same network. The page runs a loop for one second and shows the GX units per second; at least 16 million are needed. It is not part of the site.
 
-Some unit tests of the HP-35 need its original program, version 2. They read it from `roms/hp-35-v2.rom` in the folder of Calcseum, in the form that the [README of the HP-35](models/hp-35/README.md#form-of-the-file) describes. You need the right to use this file. Without it, these tests are skipped, as on GitHub, and that is no error. Never put a ROM into this repository: Git ignores files `*.rom`, and `npm run build` stops if one is in the folder `models`.
+Some unit tests of the HP-35 need its original program, version 2. They read it from `roms/hp-35-v2.rom` in the folder of Calcseum, in the form that the [README of the HP-35](models/hp-35/README.md#form-of-the-file) describes. You need the right to use this file. Without it, these tests are skipped, as on GitHub, and that is no error. In the same way, the tests of the HP 48GX with its original program, revision K, read `roms/gxrom-k` of Calcseum, see the [README of the HP 48GX](models/hp-48gx/README.md#test-cases). Never put a ROM into this repository: Git ignores files `*.rom`, and `npm run build` stops if one is in the folder `models`.
 
 Two variables of the environment name other places: `CALCSEUM` the folder of Calcseum, and `PHP` the PHP program if it is not in the `PATH`.
 
@@ -61,7 +62,7 @@ The build writes `licences.txt` into the site: the licence of this repository, o
 
 If Calcseum has another address than `emaginasion.com`, change it in `server/.htaccess` before the build.
 
-A model appears when it is in the list `models.json` of Calcseum, without a new build there. The model itself reports its author and its version, and the label in the showcase shows them with the address of the list. The [shipped list](https://github.com/dmaginas/Calcseum/blob/main/web/public/models.json) has the HP-35, the MG-880, and the EL-531TH, but not the examples. Their entries:
+A model appears when it is in the list `models.json` of Calcseum, without a new build there. The model itself reports its author and its version, and the label in the showcase shows them with the address of the list. The [shipped list](https://github.com/dmaginas/Calcseum/blob/main/web/public/models.json) has the HP-35, the MG-880, the HP 48GX, and the EL-531TH, but not the examples. Their entries:
 
 ```json
 {

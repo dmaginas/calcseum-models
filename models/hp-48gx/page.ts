@@ -1,0 +1,113 @@
+import { expect, type Frame, type Page } from '@playwright/test';
+import type { PictureLike } from './display-reader';
+import { drawingSize } from './drawing';
+import type { Hp48gxKey } from './key';
+
+/** Helpers for the browser tests of the HP 48GX. It stands in the showcase of Calcseum, in a frame of its own. */
+export const name = 'HP 48GX';
+
+export const chooseText = 'Choose ROM file…';
+export const removeText = 'Remove ROM file';
+export const noFileLine = 'No program: no ROM file chosen';
+
+/** Opens Calcseum with its shipped list and the HP 48GX as the last model, so the page shows it at once. */
+export async function open(page: Page): Promise<void> {
+  await page.addInitScript((name) => {
+    try {
+      if (window === top) {
+        localStorage.setItem('calcseum.last-model', name);
+      }
+    } catch {
+      // The test refuses the storage.
+    }
+  }, name);
+  await page.goto('/');
+  await expectReady(page);
+}
+
+export async function expectReady(page: Page): Promise<void> {
+  await expect(page.locator('footer strong')).toHaveText(name);
+  await expect(page.locator('iframe')).toBeVisible(); // Only now it gets the keys of the page.
+  await expectNotice(page);
+}
+
+/** What the page of the model contains. */
+export const model = (page: Page) => page.frameLocator('iframe');
+
+/** The page of the model itself, to run code in it. */
+export const findCode = (page: Page): Frame => page.frames().find((frame) => frame.parentFrame() === page.mainFrame())!;
+
+/** The picture in its canvas; it is there only while a program runs. */
+export const display = (page: Page) => model(page).getByRole('img', { name: 'Display' });
+
+export const findKey = (page: Page, key: Hp48gxKey) => model(page).locator(`[data-key="${key}"]`);
+
+export const drawing = (page: Page) => model(page).getByRole('group', { name });
+
+/** Without a valid ROM file, the display says so, and there is no picture. */
+export async function expectNotice(page: Page): Promise<void> {
+  await expect(model(page).getByText('ROM FILE MISSING')).toBeVisible();
+  await expect(model(page).getByText('Choose it in the menu')).toBeVisible();
+  await expect(display(page)).toHaveCount(0);
+}
+
+/** The picture that the page shows, from the text of the canvas. */
+export async function readPicture(page: Page): Promise<PictureLike & { darkCount: number }> {
+  const canvas = display(page);
+  const pixels = (await canvas.getAttribute('data-pixels')) ?? '';
+  const annunciators = Number(await canvas.getAttribute('data-annunciators'));
+  if (pixels.length !== 131 * 64) {
+    throw new Error(`The display has ${pixels.length} pixels.`);
+  }
+
+  return {
+    annunciators,
+    isDark: (x, y) => pixels[y * 131 + x] === '1',
+    darkCount: [...pixels].filter((pixel) => pixel === '1').length,
+  };
+}
+
+export async function click(page: Page, ...keys: Hp48gxKey[]): Promise<void> {
+  for (const key of keys) {
+    await findKey(page, key).click();
+  }
+}
+
+/** Chooses a model or an entry of the model in the menu. */
+export async function choose(page: Page, entry: string): Promise<void> {
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('listitem').getByRole('button', { name: entry }).click();
+}
+
+export interface RomFile {
+  name: string;
+  content: Uint8Array;
+}
+
+export async function chooseFile(page: Page, { name, content }: RomFile): Promise<void> {
+  const opened = page.waitForEvent('filechooser');
+  await choose(page, chooseText);
+  await (await opened).setFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(content) });
+}
+
+/** The line about the engine, and all entries of the model after it. */
+export async function expectMenu(page: Page, line: string, ...entries: string[]): Promise<void> {
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await expect(page.locator('li.engine')).toHaveText(line);
+  await expect(page.locator('li.engine ~ li')).toHaveText([...entries, 'Licences']);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('li.engine')).toHaveCount(0);
+}
+
+/** Hides the page of the model, or shows it again, as another tab of the browser would. */
+export const setHidden = (page: Page, hidden: boolean): Promise<void> =>
+  findCode(page).evaluate((hidden) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+
+/** The place in the window for a place in the drawing. */
+export async function locate(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
+  const box = (await drawing(page).boundingBox())!;
+  return { x: box.x + (x * box.width) / drawingSize.width, y: box.y + (y * box.height) / drawingSize.height };
+}
