@@ -4,20 +4,12 @@ import { El531thNumber } from './el531th-number';
 import * as f from './el531th-functions';
 import { Fraction } from './fraction';
 import { Sexagesimal } from './sexagesimal';
+import { number, read } from './test-numbers';
 
 /**
  * The arithmetic of the engine without keys, ported from the C# tests `FunctionLimitTests`, `CalculationTests`,
  * `FractionTests`, and `TimeTests` of Calcseum. The numbers of the requirements are those of epic-sharp-el531th.
  */
-
-/** A number written as `1.5E-3`. */
-function number(text: string): El531thNumber {
-  const [mantissa = '', exponent] = text.split('E');
-  const [whole = '', places = ''] = mantissa.split('.');
-  return El531thNumber.create(BigInt(whole + places), (exponent === undefined ? 0 : Number(exponent)) - places.length);
-}
-
-const read = (numbers: string): El531thNumber[] => numbers.split(' ').filter((text) => text !== '').map(number);
 
 const largest = '9.9999999999999E99';
 

@@ -6,7 +6,9 @@ import * as functions from './el531th-functions';
 import { El531thValue } from './el531th-value';
 import { Equation } from './equation';
 import type { Memories } from './memories';
+import type { NumberBase } from './number-base';
 import { Sexagesimal } from './sexagesimal';
+import type { Statistics } from './statistics';
 import { Symbol, type SymbolKind } from './symbol';
 
 /** Error 1 to 4 and the symbol of the equation where the cursor goes. */
@@ -36,17 +38,26 @@ export class Constant {
 }
 
 /**
- * The result of an equation. `other` is only after a conversion of coordinates: θ or y. `lastOperation` is null if
- * + − × ÷ was not the last thing that was calculated. If `error` is not null, there is no value.
+ * The result of an equation. `other` is only after a conversion of coordinates, θ or y, and with two values x' in QUAD, the
+ * second one. `lastOperation` is null if + − × ÷ was not the last thing that was calculated. `data` is only with DATA: its
+ * values. If `error` is not null, there is no value.
  */
 export interface Evaluation {
   readonly value: El531thValue;
   readonly other: El531thValue | null;
   readonly lastOperation: Constant | null;
+  readonly data: readonly El531thNumber[] | null;
   readonly error: EquationError | null;
 }
 
+const createEvaluation = (value: El531thValue, more: Partial<Omit<Evaluation, 'value'>> = {}): Evaluation =>
+  ({ value, other: null, lastOperation: null, data: null, error: null, ...more });
+
 const maxPendingNumbers = 10;
+const maxPendingNumbersInStatistics = 5;
+
+/** In QUAD, if the equation contains a, b, or c. */
+const maxPendingNumbersWithCoefficients = 1;
 const maxPendingOperations = 24;
 
 /** The exponents of edited numbers can be longer than two digits. All above this are equally too large. */
@@ -55,7 +66,7 @@ const largestExponent = 9999n;
 /** The levels of the priority; a higher one comes first. */
 const Level = {
   Parenthesis: 0,
-  /** OR, XOR, and XNOR (story 7). */
+  /** OR, XOR, and XNOR. */
   Or: 1,
   And: 2,
   Sum: 3,
@@ -101,16 +112,20 @@ const zero = new El531thValue(El531thNumber.zero);
 
 /**
  * Calculates an equation with its ending from left to right in one pass. What has to wait for a parenthesis or a higher
- * level is pending; its number is limited. `unit` is the angular unit of the calculator, before a conversion.
+ * level is pending; its number is limited. `unit` is the angular unit of the calculator, before a conversion; `base` its
+ * base, before a conversion, null with decimal numbers; `statistics` is null in the normal mode.
  */
-export function evaluate(symbols: readonly Symbol[], ending: Ending, memories: Memories, unit: AngularUnit): Evaluation {
+export function evaluate(
+  symbols: readonly Symbol[], ending: Ending, memories: Memories, unit: AngularUnit, base: NumberBase | null,
+  statistics: Statistics | null,
+): Evaluation {
   try {
-    const evaluator = new Evaluator(symbols, ending, memories, unit);
+    const evaluator = new Evaluator(symbols, ending, memories, unit, base, statistics);
     evaluator.run();
     return evaluator.finish();
   } catch (error) {
     if (error instanceof EquationException) {
-      return { value: zero, other: null, lastOperation: null, error: error.error };
+      return createEvaluation(zero, { error: error.error });
     }
 
     throw error;
@@ -127,12 +142,42 @@ class Evaluator {
   readonly #ending: Ending;
   readonly #memories: Memories;
   readonly #unit: AngularUnit;
+  readonly #base: NumberBase | null;
+  readonly #statistics: Statistics | null;
+  readonly #maxPendingNumbers: number;
 
-  constructor(symbols: readonly Symbol[], ending: Ending, memories: Memories, unit: AngularUnit) {
+  constructor(
+    symbols: readonly Symbol[], ending: Ending, memories: Memories, unit: AngularUnit, base: NumberBase | null,
+    statistics: Statistics | null,
+  ) {
     this.#symbols = symbols;
     this.#ending = ending;
     this.#memories = memories;
     this.#unit = unit;
+    this.#base = base;
+    this.#statistics = statistics;
+    this.#maxPendingNumbers = statistics === null ? maxPendingNumbers
+      : statistics.mode === 'Quadratic' && symbols.some((symbol) => symbol.isCoefficient)
+        ? maxPendingNumbersWithCoefficients
+        : maxPendingNumbersInStatistics;
+  }
+
+  /** The keys enter logical operations, NOT, and NEG only in a base. */
+  private get currentBase(): NumberBase {
+    if (this.#base === null) {
+      throw new Error('Decimal numbers have no bits.');
+    }
+
+    return this.#base;
+  }
+
+  /** The keys enter statistics values, x', and y' only in the statistics mode. */
+  private get currentStatistics(): Statistics {
+    if (this.#statistics === null) {
+      throw new Error('There are no statistics.');
+    }
+
+    return this.#statistics;
   }
 
   /** A method and no property, so that its type is not narrowed after a comparison. */
@@ -161,6 +206,14 @@ class Evaluator {
         case 'Multiply':
         case 'Divide':
           this.readOperation(kind, Level.Product);
+          continue;
+        case 'And':
+          this.readOperation(kind, Level.And);
+          continue;
+        case 'Or':
+        case 'Xor':
+        case 'Xnor':
+          this.readOperation(kind, Level.Or);
           continue;
         case 'Permutations':
         case 'Combinations':
@@ -204,19 +257,39 @@ class Evaluator {
   /** Calculates what still waits, and then the ending. Parentheses that are still open end here. */
   finish(): Evaluation {
     if (this.#ending.kind === 'Percent') {
-      return { value: new El531thValue(this.calculatePercent()), other: null, lastOperation: null, error: null };
+      return createEvaluation(new El531thValue(this.calculatePercent()));
     }
 
     this.calculateDownTo(Level.Parenthesis);
+    if (this.#ending.kind === 'Data') {
+      return createEvaluation(zero, { data: this.#numbers.map((number) => number.number) });
+    }
+
     const result = this.pop();
     const value = result.number;
+    const base = this.#base;
+    if (base !== null) {
+      const converted = this.checkRange(() => base.convert(value), this.#place);
+      return createEvaluation(new El531thValue(converted), { lastOperation: this.#lastOperation });
+    }
+
     if (this.#ending.kind === 'ConvertAngle') {
       const converted = this.checkRange(() => functions.convertToNextUnit(value, this.#unit), this.#place);
-      return { value: new El531thValue(converted), other: null, lastOperation: null, error: null };
+      return createEvaluation(new El531thValue(converted));
+    }
+
+    if (this.#ending.kind === 'EstimateX') {
+      const [shown, second] = this.checkRange(() => this.currentStatistics.estimateX(value), this.#place);
+      return createEvaluation(new El531thValue(shown), { other: second === null ? null : new El531thValue(second) });
+    }
+
+    if (this.#ending.kind === 'EstimateY') {
+      return createEvaluation(
+        new El531thValue(this.checkRange(() => this.currentStatistics.estimateY(value), this.#place)));
     }
 
     if (!this.#ending.takesPair) {
-      return { value: result.toResult(), other: null, lastOperation: this.#lastOperation, error: null };
+      return createEvaluation(result.toResult(), { lastOperation: this.#lastOperation });
     }
 
     const x = this.#numbers.pop();
@@ -230,7 +303,7 @@ class Evaluator {
         ? functions.toPolar(first, value, this.#unit)
         : functions.toRectangular(first, value, this.#unit),
       this.#place);
-    return { value: new El531thValue(left), other: new El531thValue(right), lastOperation: null, error: null };
+    return createEvaluation(new El531thValue(left), { other: new El531thValue(right) });
   }
 
   /** The percentage belongs to the last operation + − × ÷ outside all parentheses. */
@@ -268,7 +341,7 @@ class Evaluator {
     return this.pop().number;
   }
 
-  /** Outside all parentheses, a comma separates two coordinates. The earlier ones stay below. */
+  /** Outside all parentheses, a comma separates two coordinates or the values of DATA. The earlier ones stay below. */
   private readComma(): void {
     this.calculateDownTo(Level.Sum);
     if (this.#waiting.length > 0 || this.#numbers.length >= this.#ending.maxValues) {
@@ -313,7 +386,7 @@ class Evaluator {
     this.readValue();
   }
 
-  /** Reads a number, π, a memory, or K, with all parentheses, signs, and functions before it. */
+  /** Reads a number, π, a memory, a statistics value, or K, with all parentheses, signs, and functions before it. */
   private readValue(): void {
     for (;;) {
       if (this.current() === 'Sign') {
@@ -330,11 +403,14 @@ class Evaluator {
           this.#numbers.push(this.readNumber());
           return;
         case 'Memory':
+        case 'Statistics':
         case 'Pi':
         case 'Constant': {
           const symbol = this.#symbols[this.#place]!;
           this.#numbers.push(
             current === 'Memory' ? this.#memories.get(symbol.memory).toOperand()
+            : current === 'Statistics' ? this.checkRange(
+              () => new El531thValue(this.currentStatistics.calculate(symbol.statistic)).toOperand(), this.#place)
             : current === 'Pi' ? new El531thValue(functions.pi)
             : symbol.value); // K is still the operand that it was, with its exact fraction.
           this.#place++;
@@ -360,6 +436,12 @@ class Evaluator {
 
   private readNumber(): El531thValue {
     const start = this.#place;
+    const base = this.#base;
+    if (base !== null) {
+      const digits = this.readDigits();
+      return this.checkRange(() => new El531thValue(base.read(digits)).toOperand(), start);
+    }
+
     const [significand, places] = this.readDecimal();
     if (this.current() === 'Sexagesimal') {
       return this.readTime(start, significand, places);
@@ -517,7 +599,7 @@ class Evaluator {
           case 'Combinations':
             return new El531thValue(functions.combinations(left.number, right.number));
           default:
-            throw new Error(`${operation.kind} needs a number base.`);
+            return new El531thValue(this.currentBase.combine(operation.kind, left.number, right.number));
         }
       },
       operation.place));
@@ -542,6 +624,10 @@ class Evaluator {
             return value.squareRoot();
           case 'CubeRoot':
             return value.cubeRoot();
+          case 'Not':
+            return new El531thValue(this.currentBase.not(value.number));
+          case 'Negate':
+            return new El531thValue(this.currentBase.negate(value.number));
           default:
             return new El531thValue(this.calculateDecimalFunction(kind, value.number));
         }
@@ -604,7 +690,7 @@ class Evaluator {
         numbers++;
       }
 
-      if (i >= maxPendingOperations || numbers > maxPendingNumbers) {
+      if (i >= maxPendingOperations || numbers > this.#maxPendingNumbers) {
         throw new EquationException({ number: 3, place: this.#waiting[i]!.place });
       }
     }

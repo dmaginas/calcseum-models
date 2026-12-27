@@ -1,5 +1,6 @@
 import { El531thNumber } from './el531th-number';
 import { fractionPlaces } from './el531th-value';
+import { digitCharacters, toCharacter } from './number-base';
 import { join, joinFraction, joinTime, type NumberText } from './number-format';
 import { maxTimeDigits } from './sexagesimal';
 import { Symbol } from './symbol';
@@ -7,11 +8,6 @@ import { Symbol } from './symbol';
 const maxDigits = 10;
 const maxExponentDigits = 2;
 const maxTimeParts = 3;
-
-/** The digits of the decimal numbers and, in a number base, `A` to `F`. */
-const digitCharacters = '0123456789ABCDEF';
-
-export const toCharacter = (digit: number): string => digitCharacters[digit]!;
 
 const count = (text: string, character: string): number => text.split(character).length - 1;
 
@@ -43,6 +39,11 @@ export class NumberEntry {
   private get fields() {
     const { isNegative, mantissa, exponentDigits, isExponentNegative } = this;
     return { isNegative, mantissa, exponentDigits, isExponentNegative };
+  }
+
+  /** The number with other digits, as NEG in a base changes them. */
+  withMantissa(mantissa: string): NumberEntry {
+    return this.with({ mantissa });
   }
 
   equals(other: NumberEntry): boolean {

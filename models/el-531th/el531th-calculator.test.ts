@@ -1,25 +1,33 @@
 import { describe, expect, test } from 'vitest';
 import cases from './cases/el-531th.json';
+import baseCases from './cases/el-531th-bases.json';
+import statisticsCases from './cases/el-531th-statistics.json';
 import { El531thCalculator } from './el531th-calculator';
 import { type El531thKey, el531thKeys } from './key';
-import { check, checkDisplays, createCalculator, press, type SharedCase } from './shared-cases';
+import { check, checkDisplays, createCalculator, press, readBothLines, type SharedCase } from './shared-cases';
 
 /**
  * The engine by its keys. The shared cases come from Calcseum; the other tests are ported from the C# tests there, with
  * their sources as el531th-behaviour.md names them: "M" is the manual, "G p." a page of the guide, "own choice" a case
  * of a section Own choices there. The numbers of the requirements are those of epic-sharp-el531th.
  */
-const all: SharedCase[] = cases;
+const files: [name: string, atLeast: number, rows: SharedCase[]][] = [
+  ['el-531th.json', 424, cases],
+  ['el-531th-bases.json', 97, baseCases],
+  ['el-531th-statistics.json', 64, statisticsCases],
+];
 
 /** REQ-11 and INV-5 of epic-web-version: the C# engine passes the same cases, see tests/Calcseum.SharpEl531th.Tests. */
-test.each(all)('$group, $source: $steps', (row) => {
-  checkDisplays(row);
-});
+describe.each(files)('%s', (_, atLeast, rows) => {
+  test.each(rows)('$group, $source: $steps', (row) => {
+    checkDisplays(row);
+  });
 
-/** Notices when cases are lost. New ones may be added. */
-test('the shared cases are complete and name their group and source', () => {
-  expect(all.length).toBeGreaterThanOrEqual(424);
-  expect(all.filter(({ group, source }) => !group?.trim() || !source?.trim())).toEqual([]);
+  /** Notices when cases are lost. New ones may be added. */
+  test('the shared cases are complete and name their group and source', () => {
+    expect(rows.length).toBeGreaterThanOrEqual(atLeast);
+    expect(rows.filter(({ group, source }) => !group?.trim() || !source?.trim())).toEqual([]);
+  });
 });
 
 /** Invented broken cases: a wrong display, an unknown key, and no display. */
@@ -43,18 +51,6 @@ test('an unknown key is rejected', () => {
 /** REQ-01, REQ-23 of epic-web-version. */
 test('the start shows an empty upper line, 0., and DEG', () => {
   check(createCalculator(), 'M Display after the start', '[|0.]{DEG}');
-});
-
-/** Story 7 brings the number bases and the statistics; until then their keys change nothing. Decision of the plan. */
-describe('without number bases and statistics', () => {
-  test.each(['▶BIN', '▶PEN', '▶OCT', '▶HEX', '▶DEC'])('%s leaves number and equation unchanged', (key) => {
-    check(createCalculator(), 'Decision', `25 ${key}[_|25.]{DEG} =[25=|25.] ${key}[25=|25.]{DEG} ◀[25_|0.]`);
-  });
-
-  test('STAT in the menu MODE keeps the menu', () => {
-    check(createCalculator(), 'Decision', 'MODE 1[_NORMAL STAT|0      1]{DEG} ON/C 1+2=[1+2=|3.]{DEG}');
-    check(createCalculator(), 'Decision', 'MODE ▶ ENT[NORMAL _STAT|0      1]{DEG} ON/C[|0.]');
-  });
 });
 
 /** REQ-11. Production uses Math.random; the source is outside the engine (INV-3). */
@@ -372,4 +368,215 @@ test('minutes have their own mark', () => {
   const thousand = createCalculator();
   check(thousand, 'M [2]', "1000=[1'000.]");
   expect(thousand.display.number).toBe("1'000.");
+});
+
+/** The display that a situation ends with, to check that a key does not change it. */
+const lastDisplay = (situation: string) => situation.slice(situation.lastIndexOf('['));
+
+/** REQ-20. "Own choice" is a case of the section Own choices for story 6. */
+describe('number bases', () => {
+  test.each(['CA', 'MODE 0', 'HOME', 'OFF ON/C', 'M-CLR 0 0', 'M-CLR 1 0', 'RESET'])('%s ends the base', (keys) => {
+    check(
+      createCalculator(), 'Own choice: changing the base',
+      `▶HEX A= ON/C[|0]{DEG ▲ H} ${keys}[|0.]{DEG} A[ANS^_|0.]`);
+  });
+
+  test.each(['0 0', '0 1', '0 2', '0 4'])('the notation %s has no influence', (item) => {
+    check(
+      createCalculator(), 'Own choice: display',
+      `SETUP 1 1 SETUP ${item} ▶HEX 12345[_|12345] =[12345] STO A RCL A[12345] ON/C▲[|0] 12345▶OCT[221505] ▶HEX[12345]`
+        + " ▶DEC SETUP 0 3[74'565.]");
+  });
+
+  /**
+   * Own choice, for RANDOM manual (Random Function): these keys have no meaning in any base. DRG▶ to eˣ and the like
+   * stand for 2ndF and their key.
+   */
+  const keysWithoutMeaning = [
+    '.', 'Exp', 'ab/c', 'd/c', "D°M'S", '↔DEG', 'DRG', 'DRG▶', 'MDF', 'RANDOM', '%', ',', '←,→', '→rθ', '→xy', 'n!', 'nCr',
+    'nPr', 'archyp', 'sin⁻¹', 'cos⁻¹', 'tan⁻¹', 'ˣ√', 'x⁻¹', '³√', '10ˣ', 'eˣ', '2ndF.', '2ndF DRG', '2ndF(', '2ndF)',
+    'ALPHA.', 'ALPHA 1', 'ALPHA+/−', 'ALPHA×', 'ALPHA(', 'ALPHA DRG', 'STO.', 'RCL Exp',
+    '2ndF ALPHA', 'ALPHA÷', 'ALPHA)', 'ALPHA Exp', 'ALPHA ab/c', "ALPHA D°M'S",
+  ];
+  const letters = ['A', 'B', 'C', 'D', 'E', 'F', '2ndF√'];
+
+  test.each([
+    ['BIN', ['2', '3', '4', '5', '6', '7', '8', '9', '2ndF 2', ...letters]],
+    ['PEN', ['5', '6', '7', '8', '9', ...letters]],
+    ['OCT', ['8', '9', ...letters]],
+    ['HEX', []],
+  ])('keys without a meaning change nothing in %s', (name, digits) => {
+    const situations = [
+      '[|0]', '11[_|11]', '11+[11+_|0]', '11+1[11+_|1]', '11+1◀◀[11_+1|0]', '11=[11=|11]', '1+0=[1+0=|1]',
+      '11 STO B RCL B[B=|11]', '11= ON/C▲[11=|11]', `11▶${name}[11]`, '1÷0=[Error 2|]', 'SETUP 0 0 11=[11]',
+    ];
+    for (const situation of situations) {
+      for (const key of [...keysWithoutMeaning, ...digits]) {
+        const start = `1.5 STO A ON/C ▶${name} ${situation}`;
+        const [expected, actual] = [createCalculator(), createCalculator()];
+        check(expected, 'Own choice', start);
+        check(actual, 'Own choice', start);
+        check(actual, 'Own choice: keys without a meaning', `${key}${lastDisplay(situation)}`);
+        expect(actual.display, `${key} after ${start}`).toEqual(expected.display);
+
+        // What is not in the display: the entry, the constant, the prefix, the memories, and the unit.
+        for (const later of ['1', '=', '+1=', '1=', 'RCL ANS', 'ON/C', '▶DEC', 'RCL A', 'RCL M', 'RCL Y', 'sin 1=']) {
+          press(expected, later);
+          press(actual, later);
+          expect(actual.display, `${key} after ${start}, then ${later}`).toEqual(expected.display);
+        }
+      }
+    }
+  });
+
+  /** The clicks of the C# tests of the plugin. */
+  test('the examples of the guide', () => {
+    check(createCalculator(), 'M [9]', '25▶BIN[25▶BIN|11001]{DEG b}');
+    check(
+      createCalculator(), 'G p. 26',
+      '▶HEX 1AC[_|1AC]{DEG H} ▶BIN[1AC▶BIN|110101100]{DEG b} ▶PEN[110101100▶PE→|3203]{DEG P} ▶OCT[3203▶OCT|654]{DEG o}'
+        + ' ▶DEC[654▶DEC|428.]{DEG} ON/C ▶BIN 1011 AND[1011AND_|0]{DEG b} 101=[1011AND101=|1]{DEG b}');
+    check(createCalculator(), 'M [9]', '▶HEX 5A OR C3=[5AORC3=|db]{DEG H}');
+    check(
+      createCalculator(), 'Own choice: form',
+      '▶HEX 5A OR C3= ON/C NOT[NOT_|0] ON/C XOR[ANSXOR_|0] ON/C XNOR[ANSXNOR_|0] ON/C NEG[NEG_|0]');
+  });
+
+  /** Table [16]; the matrix of the plan. */
+  test('511 fits into BIN, and 512 does not', () => {
+    check(createCalculator(), 'M [16]', '511▶BIN[511▶BIN|111111111]{DEG b}');
+    check(createCalculator(), 'M [16]', '512▶BIN[Error 2|]{DEG}');
+  });
+});
+
+/** REQ-21, REQ-22. "Own choice" is a case of the section Own choices for story 4, and "Mathematics" is calculated. */
+describe('statistics', () => {
+  /** Suitable for each regression mode. */
+  const pairs = '1(x,y)2 DATA 2(x,y)3 DATA 3(x,y)5 DATA';
+
+  /** The calculated table in the section Statistics. */
+  test.each([
+    [3, '1.527593357', '0.497593536', '0.999249763', '11.1793427', '3.775956534', '2.8', '29.81619914'],
+    [4, '-0.123490477', '8.693134877', '0.856569719', '11.92775338', '3.204443775', '0.899961934', '47.12304319'],
+    [5, '2.102216408', '1.193342928', '0.967713429', '10.99363855', '3.694742613', '0.899961934', '9.888381521'],
+    [6, '14.2888322', '-13.92006803', '-0.716881171', '10.80881519', '3.245654616', '0.473333333', '12.76666667'],
+  ])('the calculated regression of MODE 1 %i', (mode, a, b, r, y, x, mean, sum) => {
+    const data = '1(x,y)2.5 DATA 2(x,y)4 DATA 3(x,y)7(x,y)2 DATA 5(x,y)18 DATA';
+    check(
+      createCalculator(), 'Mathematics',
+      `MODE 1 ${mode}[Stat ${mode}|0.] ${data}[DATA SET=|4.] RCL a[${a}] RCL b[${b}] RCL r[${r}]`
+        + ` 4 y'[4y'|${y}] 10 x'[10x'|${x}] ←,→[10x'|${x}] RCL x̄[${mean}] RCL Σxy[${sum}]`);
+  });
+
+  /** Own choice: too many items; M Data Entry: 100 items. */
+  test.each([
+    [0, '7', 100],
+    [0, '7(x,y)1', 50],
+    [1, '7(x,y)8', 50],
+    [1, '7(x,y)8(x,y)2', 33],
+  ])('the data are limited: MODE 1 %i takes %s %i times', (mode, set, count) => {
+    const calculator = createCalculator();
+    press(calculator, `MODE 1 ${mode}`);
+    for (let i = 0; i < count; i++) {
+      press(calculator, `${set} DATA`);
+    }
+
+    const n = set.endsWith('2') ? 2 * count : count;
+    const entry = set.replaceAll('(x,y)', ',');
+    check(
+      calculator, 'M Data Entry',
+      `[DATA SET=|${count}.] ${set} DATA[Error 3|] ◀[${entry}_|0.] ON/C RCL n[${n}.]`);
+    check(
+      calculator, 'Own choice: DATA again leads to the cleared display',
+      `▼ 2ndF DATA ${set} DATA[${count}.] DATA[Error 3|] ◀[|0.] ▼[X1=|7.]`);
+  });
+
+  /** Own choice; the item stays selected. */
+  test.each([
+    ['5 DATA[DATA SET=|1.]', false, 1],
+    ['5 DATA 6 DATA ▲ 2ndF DATA[DATA SET=|1.]', false, 1],
+    ['5(x,y)4 DATA ▼[X1=|5.]', true, 1],
+  ])('other keys do nothing at the data: %s', (situation, isSelected, count) => {
+    for (const key of ['◀', '▶', 'DEL', '=', 'ab/c', 'd/c', '↔DEG', 'MDF', '←,→', 'ALPHA◀', "D°M'S"]) {
+      const start = `MODE 1 0 ${situation}`;
+      const [expected, calculator] = [createCalculator(), createCalculator()];
+      check(expected, 'Own choice', start);
+      check(calculator, 'Own choice: ◀, ▶, DEL …', `${start} ${key}${lastDisplay(situation)}`);
+      expect(calculator.display, key).toEqual(expected.display);
+      check(calculator, `Own choice: ${key}`, isSelected ? '9 DATA[X1=|9.]' : `9 DATA[DATA SET=|${count + 1}.]`);
+    }
+  });
+
+  const allValues = ['n', 'x̄', 'sx', 'σx', 'Σx', 'Σx²', 'ȳ', 'sy', 'σy', 'Σy', 'Σy²', 'Σxy', 'r', 'a', 'b', 'c'];
+
+  /**
+   * Own choice: forms and available values. A value that the mode does not have changes nothing, and neither does any in
+   * the normal mode after ALPHA.
+   */
+  test.each([
+    [0, 6, ''],
+    [1, 15, ''],
+    [2, 16, 'r'],
+    [3, 15, ''],
+    [4, 15, ''],
+    [5, 15, ''],
+    [6, 15, ''],
+  ])('the values that MODE 1 %i has', (mode, count, missing) => {
+    const start = `MODE 1 ${mode} ${mode === 0 ? '1 DATA 2 DATA 4 DATA' : pairs} ON/C`;
+    for (const [i, name] of allValues.entries()) {
+      if (i < count && name !== missing) {
+        check(
+          createCalculator(), 'Own choice: forms',
+          `${start} ALPHA ${name}[${name}_|0.]{DEG STAT} DEL[|0.] 2 RCL ${name}[2${name}_|0.] ◀[2_${name}|0.]`);
+        const calculator = createCalculator();
+        check(calculator, 'Own choice: forms', `${start} RCL ${name}{DEG STAT}`);
+        expect(readBothLines(calculator).split('|')[0]).toBe(`${name}=`);
+      } else {
+        check(
+          createCalculator(), 'Own choice: available values',
+          `${start} RCL{ALPHA DEG STAT}${name}[|0.]{DEG STAT} 7 RCL ${name}[_|7.] ALPHA ${name}[_|7.] 1=[71=|71.]`);
+      }
+    }
+  });
+
+  /** Own choice, REQ-20: the keys for number bases, and in SD x' and y'. */
+  test.each([0, 1, 2, 3, 4, 5, 6])('keys without a meaning change nothing in MODE 1 %i', (mode) => {
+    const data = mode === 0 ? '5 DATA' : '5(x,y)1 DATA';
+    const situations = [
+      `[Stat ${mode}|0.]`, '7+[7+_|0.]', '7+8[7+_|8.]', '7+8=[7+8=|15.]', 'RCL n[n=|0.]', '1÷0=[Error 2|]',
+      'SETUP[_FSE TAB|0   1]', `${data}[DATA SET=|1.]`, `${data} ▼[X1=|5.]`,
+    ];
+    for (const situation of situations) {
+      for (const key of ['▶BIN', '▶PEN', '▶OCT', '▶HEX', '▶DEC', ...(mode === 0 ? ["x'", "y'"] : [])]) {
+        const start = `MODE 1 ${mode} ${situation}`;
+        const [expected, calculator] = [createCalculator(), createCalculator()];
+        check(expected, 'Own choice', start);
+        check(calculator, 'Own choice: number bases', `${start} ${key}${lastDisplay(situation)}`);
+        expect(calculator.display, `${key} after ${start}`).toEqual(expected.display);
+      }
+    }
+  });
+
+  /** M Error 4; own choice: length. y' counts as two characters. The parabola is y = −1 + 4x − x². */
+  test("y' counts as two characters", () => {
+    const calculator = createCalculator();
+    check(calculator, 'Preparation', 'MODE 1 2 1(x,y)2 DATA 2(x,y)3 DATA 3(x,y)2 DATA ON/C 1+0[0.] ◀▶');
+    for (let i = 3; i < 141; i++) {
+      calculator.press('Digit0');
+    }
+
+    check(calculator, 'Own choice: length', "y'[Error 4|] ◀ DEL y'[1+0000000000→|2.]");
+  });
+
+  /** The clicks of the C# tests of the plugin. */
+  test('the example of the guide, and two values x\'', () => {
+    check(
+      createCalculator(), 'M [14]; lines and signs: G p. 29 and 30; sums: mathematics',
+      'MODE 1 0[Stat 0|0.]{DEG STAT} 30 DATA[DATA SET=|1.] 40(x,y)2[40,_|2.] DATA[DATA SET=|2.] 50 DATA[DATA SET=|3.]'
+        + ' ▼▼▼[X2=|40.]{DEG ▲ ▼ STAT} 45(x,y)3 DATA[X2=|45.]{DEG ▲ ▼ STAT} ▼[N2=|3.]{DEG ▲ ▼ STAT}'
+        + ' ▼ 60 DATA[X3=|60.]{DEG ▲ ▼ STAT} ON/C RCL Σx[Σx=|225.] RCL n[n=|5.] RCL x̄[x̄=|45.]');
+    check(
+      createCalculator(), 'Mathematics: y = x²; upper line: own choice',
+      "MODE 1 2 0(x,y)0 DATA 1(x,y)1 DATA 2(x,y)4 DATA 3 y'[3y'|9.] 4 x'[4x'|2.] ←,→[4x'|-2.]");
+  });
 });

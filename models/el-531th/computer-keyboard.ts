@@ -49,7 +49,7 @@ const characters = new Map<string, El531thKey>([
 /**
  * Finds the calculator key for a key of the computer keyboard (el531th-behaviour.md, Computer keyboard). Upper and lower
  * case are the same.
- * @param signs The signs of the display: while ALPHA is lit, E is the key of the memory E, else the exponent.
+ * @param signs The signs of the display: in HEX and while ALPHA is lit, E is the key of the letter E, else the exponent.
  */
 export function findCalculatorKey({ key, ctrlKey, altKey, metaKey }: KeyPress, signs: number): El531thKey | undefined {
   if (ctrlKey || altKey || metaKey) {
@@ -62,7 +62,7 @@ export function findCalculatorKey({ key, ctrlKey, altKey, metaKey }: KeyPress, s
 
   const character = key.toUpperCase();
   if (character === 'E') {
-    return (signs & DisplaySigns.Alpha) !== 0 ? 'Logarithm' : 'Exponent';
+    return (signs & (DisplaySigns.Alpha | DisplaySigns.Hexadecimal)) !== 0 ? 'Logarithm' : 'Exponent';
   }
 
   return characters.get(character);

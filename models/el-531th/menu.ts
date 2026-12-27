@@ -10,7 +10,7 @@ const screens: Record<MenuKind, readonly (readonly string[])[]> = {
   Notation: [['FIX', 'SCI', 'ENG'], ['NORM1', 'NORM2']],
   Tab: [['TAB 0-9']],
   Mode: [['NORMAL', 'STAT']],
-  Statistics: [['SD', 'LINE', 'QUAD'], ['EXP', 'LOG', 'PWR'], ['INV']], // Story 7.
+  Statistics: [['SD', 'LINE', 'QUAD'], ['EXP', 'LOG', 'PWR'], ['INV']], // As in `statisticsModes`.
   MemoryClear: [['MEM', 'RESET']],
   ConfirmMemory: [['CLEAR MEM?']],
   ConfirmReset: [['RESET?']],

@@ -1,6 +1,8 @@
 import { El531thNumber } from './el531th-number';
 import { El531thValue } from './el531th-value';
 import type { Memory } from './memories';
+import { toCharacter } from './number-base';
+import { type StatisticsValue, statisticsValues } from './statistics-mode';
 
 /** The kinds of symbols, in the order of the C# engine. */
 export const symbolKinds = [
@@ -17,7 +19,7 @@ export const symbolKinds = [
   'Pi',
   /** One of the memories, also ANS. */
   'Memory',
-  /** A value of the statistics, only in their mode (story 7). */
+  /** A value of the statistics, only in their mode. */
   'Statistics',
   /** The number of a constant calculation. */
   'Constant',
@@ -26,7 +28,7 @@ export const symbolKinds = [
   /** ˣ√ */
   'Root',
   'Permutations', 'Combinations',
-  // Logical operations, only in a number base (story 7).
+  // Logical operations, only in a number base.
   'And', 'Or', 'Xor', 'Xnor',
   // Functions after their argument.
   'Factorial', 'Square', 'Cube', 'Reciprocal',
@@ -34,9 +36,9 @@ export const symbolKinds = [
   'SquareRoot', 'CubeRoot', 'CommonLogarithm', 'NaturalLogarithm', 'PowerOfTen', 'Exponential', 'Sine', 'Cosine',
   'Tangent', 'ArcSine', 'ArcCosine', 'ArcTangent', 'HyperbolicSine', 'HyperbolicCosine', 'HyperbolicTangent',
   'ArcHyperbolicSine', 'ArcHyperbolicCosine', 'ArcHyperbolicTangent',
-  /** NOT, only in a number base (story 7). */
+  /** NOT, only in a number base. */
   'Not',
-  /** NEG, only in a number base (story 7); with decimal numbers, `Sign` stands for the key. */
+  /** NEG, only in a number base; with decimal numbers, `Sign` stands for the key. */
   'Negate',
 ] as const;
 
@@ -54,31 +56,41 @@ const texts: Partial<Record<SymbolKind, string>> = {
   ArcHyperbolicCosine: 'cosh⁻', ArcHyperbolicTangent: 'tanh⁻', Not: 'NOT', Negate: 'NEG',
 };
 
+const statisticTexts: Record<StatisticsValue, string> = {
+  Count: 'n', MeanX: 'ẋ', SampleDeviationX: 'sx', PopulationDeviationX: 'σx', SumX: 'Σx', SumXSquared: 'Σx²', MeanY: 'ȳ',
+  SampleDeviationY: 'sy', PopulationDeviationY: 'σy', SumY: 'Σy', SumYSquared: 'Σy²', SumXY: 'Σxy', Correlation: 'r',
+  CoefficientA: 'a', CoefficientB: 'b', CoefficientC: 'c',
+};
+
 const zero = new El531thValue(El531thNumber.zero);
 
 /**
  * What the cursor steps over in the equation. `digit` is only for a digit, from 10 to 15 for A to F; `memory` only for a
- * memory; `value` only for K: it carries its number, so that a recalled equation gives the same answer.
+ * memory; `value` only for K: it carries its number, so that a recalled equation gives the same answer; `statistic` only
+ * for a value of the statistics.
  */
 export class Symbol {
   readonly kind: SymbolKind;
   readonly digit: number;
   readonly memory: Memory;
   readonly value: El531thValue;
+  readonly statistic: StatisticsValue;
 
   constructor(
     kind: SymbolKind,
-    { digit = 0, memory = 'A', value = zero }: { digit?: number; memory?: Memory; value?: El531thValue } = {},
+    { digit = 0, memory = 'A', value = zero, statistic = 'Count' }:
+      { digit?: number; memory?: Memory; value?: El531thValue; statistic?: StatisticsValue } = {},
   ) {
     this.kind = kind;
     this.digit = digit;
     this.memory = memory;
     this.value = value;
+    this.statistic = statistic;
   }
 
   equals(other: Symbol): boolean {
     return this.kind === other.kind && this.digit === other.digit && this.memory === other.memory
-      && this.value.equals(other.value);
+      && this.value.equals(other.value) && this.statistic === other.statistic;
   }
 
   /** + − × ÷, which a constant can repeat. */
@@ -112,15 +124,21 @@ export class Symbol {
       || this.kind === 'Permutations' || this.kind === 'Combinations' || this.kind === 'Comma';
   }
 
+  /** True for a, b, and c. */
+  get isCoefficient(): boolean {
+    return this.kind === 'Statistics'
+      && statisticsValues.indexOf(this.statistic) >= statisticsValues.indexOf('CoefficientA');
+  }
+
   /** Its characters in the upper line. `⁻` stands for ⁻¹ and `ẋ` for x̄, which take only one place. */
   get text(): string {
     switch (this.kind) {
       case 'Digit':
-        return '0123456789ABCDEF'[this.digit]!;
+        return toCharacter(this.digit);
       case 'Memory':
         return this.memory === 'Answer' ? 'ANS' : this.memory;
       case 'Statistics':
-        throw new Error('The statistics come with story 7.');
+        return statisticTexts[this.statistic];
       default:
         return texts[this.kind]!;
     }

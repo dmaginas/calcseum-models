@@ -30,7 +30,7 @@ const start: El531thKey[] = ['OnClear', 'OnClear', 'Digit2'];
 test('the model appears with its label and marked in the menu', async ({ page }) => {
   await open(page);
   await expect(label(page).locator('p')).toHaveText([
-    'Sharp EL-531TH 2010s', 'Model by Dimos Maginas Version 1.0.0', /^http:\/\/127\.0\.0\.1:\d+\/el-531th\/$/,
+    'Sharp EL-531TH 2010s', 'Model by Dimos Maginas Version 1.1.0', /^http:\/\/127\.0\.0\.1:\d+\/el-531th\/$/,
   ]);
 
   await page.getByRole('button', { name: 'Menu' }).click();
@@ -81,7 +81,7 @@ test('each click presses its key', async ({ page }) => {
 
 const shift = { shiftKey: true };
 
-/** The keys of the letters, but E, which depends on ALPHA. */
+/** The keys of the letters, but E, which depends on ALPHA and HEX. */
 const letterKeys: Record<string, El531thKey> = {
   a: 'Power', b: 'SquareRoot', c: 'Square', d: 'Cube', f: 'NaturalLogarithm', x: 'Recall', y: 'Store', m: 'MemoryAdd',
   s: 'Sine', o: 'Cosine', t: 'Tangent', h: 'Hyperbolic', l: 'Logarithm', p: 'Pi', n: 'ChangeSign',
@@ -310,6 +310,27 @@ test.describe('( hyp cos 1.5 + hyp sin 1.5 ) x² = is 20.08553692', () => {
       expect(await drawing(page).evaluate((svg) => getComputedStyle(svg).touchAction)).toBe('manipulation');
     });
   });
+});
+
+/** REQ-24: G p. 26, with the upper line and the sign of the base. */
+test('1AC in HEX is 110101100 in BIN', async ({ page }) => {
+  await open(page);
+  await click(page, 'SecondFunction', 'Multiply', 'Digit1', 'Power', 'Square');
+  await expectDisplay(page, 'DEG HEX |  | 1AC');
+  await click(page, 'SecondFunction', 'Divide');
+  await expectDisplay(page, 'DEG BIN | 1AC▶BIN | 110101100');
+});
+
+/** REQ-24: M [13]. */
+test('the mean of seven data is 75.71428571', async ({ page }) => {
+  await open(page);
+  await click(page, 'Mode', 'Digit1', 'Digit0');
+  await expectDisplay(page, 'DEG STAT | Stat 0 | 0.');
+  await click(page, 'Digit9', 'Digit5', 'MemoryAdd', 'Digit8', 'Digit0', 'MemoryAdd', 'MemoryAdd');
+  await click(page, 'Digit7', 'Digit5', 'Store', 'Digit3', 'MemoryAdd', 'Digit5', 'Digit0', 'MemoryAdd');
+  await expectDisplay(page, 'DEG STAT | DATA SET= | 5.');
+  await click(page, 'Recall', 'Digit4');
+  await expectDisplay(page, 'DEG STAT | ẋ= | 75.71428571');
 });
 
 /** REQ-10: Z is 2ndF, so Z S is sin⁻¹; T stays tan. The numbers: the matrix of the plan. */

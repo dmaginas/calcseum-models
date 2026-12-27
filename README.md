@@ -10,7 +10,7 @@ Each model is a web page of its own. Calcseum shows it in a sandboxed frame and 
 |---|---|
 | [models/hp-35](models/hp-35) | The HP-35 from 1972, with TypeScript and Svelte: a simulator, or an emulator with a [ROM file of the user](models/hp-35/README.md#rom-file). Calcseum shows it at the first visit |
 | [models/mg-880](models/mg-880) | The Casio MG-880 from 1980, with TypeScript and Svelte: a calculator with the game Digital Invader, a melody mode, and sound |
-| [models/el-531th](models/el-531th) | The Sharp EL-531TH of the 2010s, with TypeScript and Svelte: a scientific calculator with whole equations, functions, fractions, and times, so far without number bases and statistics |
+| [models/el-531th](models/el-531th) | The Sharp EL-531TH of the 2010s, with TypeScript and Svelte: a scientific calculator with whole equations, functions, fractions, times, number bases, and statistics |
 | [models/example](models/example) | An invented calculator in plain HTML and JavaScript. The guide explains it |
 | [models/php-example](models/php-example) | The same with an engine in PHP on the server |
 | [shared/calcseum.js](shared/calcseum.js) | The messages with Calcseum, for all models |

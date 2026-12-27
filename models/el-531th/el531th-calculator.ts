@@ -1,5 +1,5 @@
 import { type AngularUnit, nextAngularUnit } from './angular-unit';
-import { isArithmeticError } from './arithmetic-error';
+import { isArithmeticError, OverflowError } from './arithmetic-error';
 import { Calculation, Ending } from './calculation';
 import { type CursorForm, DisplaySigns, type El531thDisplay, equationPlaces } from './display';
 import { El531thValue } from './el531th-value';
@@ -7,33 +7,36 @@ import { El531thNumber } from './el531th-number';
 import { Equation, maxEquationLength } from './equation';
 import { type Constant, type EquationError, evaluate, type Evaluation } from './evaluator';
 import {
-  findDigit, findMemory, findStoredValue, findSymbol, hasMeaning, hasSecondFunction, hasUnusedAlphaLabel,
-  isBaseConversion, type KeyPrefix,
+  type CalculatorMode, findBaseConversion, findDigit, findEstimate, findMemory, findStoredValue, findSymbol, hasMeaning,
+  hasSecondFunction, hasUnusedAlphaLabel, type KeyPrefix,
 } from './key-meaning';
 import { digitOf, type El531thKey, el531thKeys } from './key';
 import { Memories } from './memories';
 import { Menu, type MenuKind } from './menu';
+import { maxBaseDigits, NumberBase } from './number-base';
 import { NumberEntry } from './number-entry';
-import { NumberFormat, notations } from './number-format';
+import { equationTextOf, NumberFormat, notations, type NumberText } from './number-format';
 import { Playback } from './playback';
 import { RandomNumbers } from './random-numbers';
+import { Statistics } from './statistics';
+import { statisticsModes } from './statistics-mode';
 import { Symbol } from './symbol';
 
 /**
  * The states of the calculator. In `Entry`, the user enters or edits an equation; an empty one is the cleared display.
- * In `Memory`, RCL shows a memory: the equation is this memory, so a calculation goes on with it. In `Random`, RANDOM
- * shows a number.
+ * In `Memory`, RCL shows a memory or a statistics value: the equation is this value, so a calculation goes on with it.
+ * In `DataStored`, DATA has stored a data set, and in `DataDeleted`, CD has deleted one: the display shows the number of
+ * sets. In `DataItem`, the selected item of the data is in the display. In `Random`, RANDOM shows a number.
  */
-type State = 'Entry' | 'Result' | 'Recalled' | 'Memory' | 'Random' | 'Error';
+type State =
+  | 'Entry' | 'Result' | 'Recalled' | 'Memory' | 'DataStored' | 'DataDeleted' | 'DataItem' | 'Random' | 'Error';
 
 const zero = new El531thValue(El531thNumber.zero);
 const answer = new Symbol('Memory', { memory: 'Answer' });
 
 /**
  * The Sharp EL-531TH without a user interface: it takes key presses and reports the display. The behaviour and its
- * sources are in `_bmad-output/epic-sharp-el531th/el531th-behaviour.md` of Calcseum. It is a port of the C# engine there,
- * for now without number bases and statistics (story 7): ▶BIN, ▶PEN, ▶OCT, ▶HEX, and ▶DEC change nothing, and STAT in
- * the menu MODE keeps the menu.
+ * sources are in `_bmad-output/epic-sharp-el531th/el531th-behaviour.md` of Calcseum. It is a port of the C# engine there.
  */
 export class El531thCalculator {
   readonly #playback = new Playback();
@@ -46,6 +49,18 @@ export class El531thCalculator {
   #isOverwriting = false;
   #format = NumberFormat.default;
   #unit: AngularUnit = 'Deg';
+
+  /**
+   * Null with decimal numbers. The values in the display are whole then and inside the range; those in the memories need
+   * not be.
+   */
+  #base: NumberBase | null = null;
+
+  /** Null in the normal mode. */
+  #statistics: Statistics | null = null;
+
+  /** `Stat 0` and the like stand in the cleared display from the choice of the mode to the next entry. */
+  #isModeNamed = false;
 
   /** It lies over the equation, which stays as it is. */
   #menu: Menu | null = null;
@@ -89,8 +104,10 @@ export class El531thCalculator {
       };
     }
 
-    signs |= (this.#playback.hasEarlier ? DisplaySigns.MoreAbove : 0)
-      | (this.#playback.hasLater ? DisplaySigns.MoreBelow : 0);
+    const [hasMoreAbove, hasMoreBelow] = this.#state === 'DataItem' && this.#statistics !== null
+      ? [this.#statistics.hasEarlierItem, this.#statistics.hasLaterItem]
+      : [this.#playback.hasEarlier, this.#playback.hasLater];
+    signs |= (hasMoreAbove ? DisplaySigns.MoreAbove : 0) | (hasMoreBelow ? DisplaySigns.MoreBelow : 0);
     return this.#state === 'Entry' ? this.#showEntry(signs) : this.#showAnswer(signs);
   }
 
@@ -102,6 +119,15 @@ export class El531thCalculator {
   /** A result, a recalled equation, or a memory: then ab/c, d/c, and ↔DEG change the form of the value. */
   get #isAnswerShown(): boolean {
     return this.#menu === null && (this.#state === 'Result' || this.#state === 'Recalled' || this.#state === 'Memory');
+  }
+
+  /** After DATA, after CD, and at an item, there is no equation to edit and no result to convert. */
+  get #isDataShown(): boolean {
+    return this.#state === 'DataStored' || this.#state === 'DataDeleted' || this.#state === 'DataItem';
+  }
+
+  get #mode(): CalculatorMode {
+    return { base: this.#base, statistics: this.#statistics?.mode ?? null };
   }
 
   get #isCleared(): boolean {
@@ -120,8 +146,8 @@ export class El531thCalculator {
       Recall: DisplaySigns.Alpha,
     }[this.#prefix];
     const notation = { Fix: DisplaySigns.Fix, Sci: DisplaySigns.Sci, Eng: DisplaySigns.Eng, Norm1: 0, Norm2: 0 };
-    return (this.#memories.get('M').number.isZero ? 0 : DisplaySigns.Memory) | unit | prefix
-      | notation[this.#format.notation];
+    return (this.#memories.get('M').number.isZero ? 0 : DisplaySigns.Memory) | (this.#base?.sign ?? 0)
+      | (this.#statistics === null ? 0 : DisplaySigns.Statistics) | unit | prefix | notation[this.#format.notation];
   }
 
   /** @throws RangeError The key is not one of `el531thKeys`. */
@@ -135,9 +161,10 @@ export class El531thCalculator {
       return;
     }
 
+    this.#isModeNamed &&= this.#isCleared;
     const prefix = this.#prefix;
     this.#prefix = key === 'SecondFunction' && prefix !== 'SecondFunction' ? 'SecondFunction' : 'None';
-    if (this.#menu === null && !hasMeaning(prefix, key)) {
+    if (this.#menu === null && !hasMeaning(this.#mode, prefix, key)) {
       return;
     }
 
@@ -168,7 +195,7 @@ export class El531thCalculator {
     switch (prefix) {
       case 'Hyperbolic':
       case 'ArcHyperbolic': {
-        const function_ = findSymbol(prefix, key);
+        const function_ = findSymbol(this.#mode, prefix, key);
         if (function_ !== null) {
           this.#enterSymbol(new Symbol(function_));
           return true;
@@ -177,25 +204,25 @@ export class El531thCalculator {
         return prefix === 'Hyperbolic' && key === 'Hyperbolic'; // Pressed twice, like 2ndF.
       }
       case 'Alpha': {
-        const symbol = findStoredValue(prefix, key);
+        const symbol = findStoredValue(this.#mode, prefix, key);
         if (symbol !== null) {
           this.#enterSymbol(symbol);
           return true;
         }
 
-        return key === 'Alpha' || hasUnusedAlphaLabel(key);
+        return key === 'Alpha' || hasUnusedAlphaLabel(this.#mode, key);
       }
       case 'Store': {
-        const memory = findMemory(prefix, key);
+        const memory = findMemory(this.#mode, prefix, key);
         if (memory !== null) {
-          this.#calculate(new Ending('Store', memory));
+          this.#calculate(new Ending('Store', { memory }));
           return true;
         }
 
         return false;
       }
       case 'Recall': {
-        const symbol = findStoredValue(prefix, key);
+        const symbol = findStoredValue(this.#mode, prefix, key);
         if (symbol !== null) {
           this.#recallValue(symbol);
           return true;
@@ -209,14 +236,22 @@ export class El531thCalculator {
   }
 
   #pressSecondFunction(key: El531thKey): void {
-    const symbol = this.#isEquationShown ? findSymbol('SecondFunction', key) : null;
+    const symbol = this.#isEquationShown ? findSymbol(this.#mode, 'SecondFunction', key) : null;
     if (symbol !== null) {
       this.#enterSymbol(new Symbol(symbol));
       return;
     }
 
-    if (this.#isEquationShown && isBaseConversion(key)) {
-      return; // ▶BIN, ▶PEN, ▶OCT, ▶HEX, and ▶DEC come with story 7.
+    const conversion = this.#isEquationShown ? findBaseConversion(key) : null;
+    if (conversion !== null) {
+      this.#convertBase(conversion);
+      return;
+    }
+
+    const estimate = this.#isEquationShown ? findEstimate(key) : null;
+    if (estimate !== null) {
+      this.#calculate(estimate);
+      return;
     }
 
     const isResult = this.#state === 'Result' && this.#menu === null;
@@ -239,7 +274,11 @@ export class El531thCalculator {
         break;
       case 'Up':
         if (this.#isEquationShown) {
-          this.#recall(this.#playback.showOldest());
+          if (this.#statistics !== null) {
+            this.#showItem(this.#statistics.selectFirst());
+          } else {
+            this.#recall(this.#playback.showOldest());
+          }
         }
 
         break;
@@ -267,15 +306,17 @@ export class El531thCalculator {
         }
 
         break;
-      case 'MemoryAdd': // M−
-        if (this.#isEquationShown) {
+      case 'MemoryAdd': // CD or M−
+        if (this.#statistics !== null) {
+          this.#deleteData(this.#statistics);
+        } else if (this.#isEquationShown) {
           this.#calculate(new Ending('MemorySubtract'));
         }
 
         break;
       case 'Pi': // DRG▶
         if (this.#isEquationShown) {
-          this.#calculate(new Ending('ConvertAngle', 'A', nextAngularUnit(this.#unit)));
+          this.#calculate(new Ending('ConvertAngle', { unit: nextAngularUnit(this.#unit) }));
         }
 
         break;
@@ -306,7 +347,7 @@ export class El531thCalculator {
       case 'Sexagesimal': // ↔DEG
         if (this.#isAnswerShown) {
           this.#exchangeTime();
-        } else if (this.#isEquationShown) {
+        } else if (this.#isEquationShown && !this.#isDataShown) {
           this.#calculate(new Ending('ConvertTime'));
         }
 
@@ -353,7 +394,7 @@ export class El531thCalculator {
         if (menu.needsConfirmation) {
           this.#menu = menu.select(digit);
         } else {
-          this.#choose(menu, digit);
+          this.#choose(menu.kind, digit);
         }
       }
 
@@ -363,7 +404,7 @@ export class El531thCalculator {
     switch (key) {
       case 'Equals': // ENT
         if (menu.selectedColumn !== null) {
-          this.#choose(menu, menu.selected);
+          this.#choose(menu.kind, menu.selected);
         }
 
         break;
@@ -382,7 +423,7 @@ export class El531thCalculator {
     }
   }
 
-  #choose(menu: Menu, item: number): void {
+  #choose(menu: MenuKind, item: number): void {
     this.#menu = null;
     const choices: Record<MenuKind, () => void> = {
       SetUp: () => {
@@ -398,11 +439,13 @@ export class El531thCalculator {
         if (item === 0) {
           this.#returnToNormalMode();
         } else {
-          this.#menu = menu; // STAT comes with story 7.
+          this.#menu = new Menu('Statistics');
         }
       },
       Statistics: () => {
-        this.#menu = menu; // Story 7.
+        this.#clearAll();
+        this.#statistics = new Statistics(statisticsModes[item]!);
+        this.#isModeNamed = true;
       },
       MemoryClear: () => {
         this.#menu = new Menu(item === 0 ? 'ConfirmMemory' : 'ConfirmReset');
@@ -418,17 +461,17 @@ export class El531thCalculator {
         this.#showRandomNumber();
       },
     };
-    choices[menu.kind]();
+    choices[menu]();
   }
 
   #pressInEquation(key: El531thKey): void {
-    const symbol = findSymbol('None', key);
+    const symbol = findSymbol(this.#mode, 'None', key);
     if (symbol !== null) {
       this.#enterSymbol(new Symbol(symbol));
       return;
     }
 
-    const digit = findDigit(key);
+    const digit = findDigit(this.#base, key);
     if (digit !== null) {
       this.#enterNumberPart((entry) => entry.appendDigit(digit), new Symbol('Digit', { digit }));
       return;
@@ -442,7 +485,12 @@ export class El531thCalculator {
         this.#enterNumberPart((entry) => entry.startExponent(), new Symbol('Exponent'), true);
         break;
       case 'ChangeSign':
-        this.#enterNumberPart((entry) => entry.changeSign(), new Symbol('Sign'));
+        if (this.#base !== null) { // NEG
+          this.#negate(this.#base);
+        } else {
+          this.#enterNumberPart((entry) => entry.changeSign(), new Symbol('Sign'));
+        }
+
         break;
       case 'Fraction':
         if (this.#isAnswerShown) {
@@ -468,7 +516,12 @@ export class El531thCalculator {
         this.#prefix = 'Recall';
         break;
       case 'MemoryAdd':
-        this.#calculate(new Ending('MemoryAdd'));
+        if (this.#statistics !== null) { // DATA
+          this.#enterData(this.#statistics);
+        } else {
+          this.#calculate(new Ending('MemoryAdd'));
+        }
+
         break;
       case 'AngularUnit':
         this.#unit = nextAngularUnit(this.#unit);
@@ -480,9 +533,16 @@ export class El531thCalculator {
 
         break;
       case 'Delete':
-        this.#delete();
+        if (!this.#isDataShown) {
+          this.#delete();
+        }
+
         break;
       case 'Left':
+        if (this.#isDataShown) {
+          break;
+        }
+
         if (this.#state !== 'Entry') {
           this.#edit(this.#equation.moveToEnd());
         } else {
@@ -492,6 +552,10 @@ export class El531thCalculator {
 
         break;
       case 'Right':
+        if (this.#isDataShown) {
+          break;
+        }
+
         if (this.#state !== 'Entry') {
           this.#edit(this.#equation.moveTo(0));
         } else {
@@ -500,10 +564,20 @@ export class El531thCalculator {
 
         break;
       case 'Up':
-        this.#recall(this.#playback.showEarlier());
+        if (this.#statistics !== null) {
+          this.#showItem(this.#statistics.selectPrevious());
+        } else {
+          this.#recall(this.#playback.showEarlier());
+        }
+
         break;
       case 'Down':
-        this.#recall(this.#playback.showLater());
+        if (this.#statistics !== null) {
+          this.#showItem(this.#statistics.selectNext());
+        } else {
+          this.#recall(this.#playback.showLater());
+        }
+
         break;
     }
   }
@@ -530,6 +604,17 @@ export class El531thCalculator {
     }
 
     this.#checkLength(equation, entry);
+  }
+
+  /** NEG changes the sign of the number in the lower line at once. Without one, it goes into the equation. */
+  #negate(base: NumberBase): void {
+    const entry = this.#entry;
+    if (entry !== null) {
+      this.#entry = entry.withMantissa(base.negateDigits(entry.mantissa));
+      this.#checkLength(this.#equation, entry);
+    } else {
+      this.#enterSymbol(new Symbol('Negate'));
+    }
   }
 
   /**
@@ -628,6 +713,10 @@ export class El531thCalculator {
       return;
     }
 
+    if (ending.kind !== 'Data') {
+      this.#statistics?.endSelection();
+    }
+
     let completed = this.#equation;
     if (this.#equation.isOnlyAFunctionBeforeArgument) {
       completed = this.#equation.append([answer]);
@@ -642,15 +731,26 @@ export class El531thCalculator {
 
     this.#equation = completed;
 
-    const isStored = ending.keepsStoredEquations && !this.#equation.containsMemory;
+    const isStored = this.#statistics === null && ending.keepsStoredEquations && !this.#equation.containsMemory;
     if (!isStored) {
       this.#playback.clear();
     }
 
-    const evaluation = evaluate(this.#equation.symbols, ending, this.#memories, this.#unit);
+    const evaluation = evaluate(
+      this.#equation.symbols, ending, this.#memories, this.#unit, this.#base, this.#statistics);
     const error = evaluation.error ?? this.#store(ending, evaluation);
     if (error !== null) {
       this.#showError(error);
+      return;
+    }
+
+    if (ending.kind === 'Data') {
+      this.#showStoredData();
+      return;
+    }
+
+    if (ending.kind === 'ConvertBase') {
+      this.#showConversion(this.#equation.text, evaluation.value, ending);
       return;
     }
 
@@ -663,6 +763,114 @@ export class El531thCalculator {
     if (ending.kind === 'ConvertTime') {
       this.#exchangeTime();
     }
+  }
+
+  /**
+   * ▶BIN and the others convert the value in the display, or calculate the equation first. With a cleared display they
+   * only change the base.
+   */
+  #convertBase(conversion: Ending): void {
+    this.#playback.clear();
+    if (this.#isCleared) {
+      this.#base = conversion.base;
+    } else if (this.#state === 'Entry') {
+      this.#calculate(conversion);
+    } else {
+      const { value } = this.#shown;
+      const text = this.#base?.format(value.number) ?? equationTextOf(this.#format.formatValue(value));
+      this.#showConversion(text, value, conversion);
+    }
+  }
+
+  /**
+   * Changes the base, if the value fits into the new one. The equation consists only of the new number then. `text` is
+   * what stands before ▶.
+   */
+  #showConversion(text: string, value: El531thValue, conversion: Ending): void {
+    // A value of a base is whole already, and the notation has no influence on it.
+    let { number } = this.#base === null ? this.#format.modifyValue(value) : value;
+    let entry: NumberEntry;
+    try {
+      if (conversion.base !== null) {
+        number = conversion.base.convert(number);
+        entry = new NumberEntry(false, conversion.base.format(number));
+      } else if (number.exponent < maxBaseDigits) {
+        entry = NumberEntry.fromNumber(number);
+      } else {
+        throw new OverflowError();
+      }
+    } catch (error) {
+      if (error instanceof OverflowError) {
+        this.#showError({ number: 2, place: this.#equation.symbols.length });
+        return;
+      }
+
+      throw error;
+    }
+
+    this.#base = conversion.base;
+    this.#equation = Equation.empty.append(entry.symbols);
+    this.#showResult(new Calculation(this.#equation, conversion, new El531thValue(number), null, false, text));
+  }
+
+  /**
+   * DATA enters the equation as a data set or into the selected item. Directly after DATA it repeats the last set.
+   * Without an entry it has no other effect.
+   */
+  #enterData(statistics: Statistics): void {
+    if (this.#state !== 'DataStored') {
+      if (!this.#isCleared && !this.#isDataShown) {
+        this.#calculate(new Ending('Data', { dataValues: statistics.maxValues }));
+      }
+
+      return;
+    }
+
+    const error = statistics.repeat();
+    if (error !== null) {
+      this.#edit(Equation.empty);
+      this.#showError({ number: error, place: 0 });
+      return;
+    }
+
+    this.#showStoredData();
+  }
+
+  /** CD deletes the set of the item in the display. */
+  #deleteData(statistics: Statistics): void {
+    if (this.#menu === null && this.#state === 'DataItem') {
+      statistics.deleteSelected();
+      this.#showSetCount('DataDeleted');
+    }
+  }
+
+  /** A corrected item stays in the display; after a new set, it shows their number. */
+  #showStoredData(): void {
+    if (this.#statistics !== null && this.#statistics.selected !== null) {
+      this.#showItem(true);
+    } else {
+      this.#showSetCount('DataStored');
+    }
+  }
+
+  #showSetCount(state: State): void {
+    this.#showData(state, 'DATA SET', El531thNumber.create(this.#statistics!.setCount, 0));
+  }
+
+  /** @param isSelected False if ▲ or ▼ found no item; then nothing changes. */
+  #showItem(isSelected: boolean): void {
+    const item = isSelected ? this.#statistics?.selected ?? null : null;
+    if (item !== null) {
+      this.#showData('DataItem', item.name, item.value);
+    }
+  }
+
+  /** The number goes into ANS, so that an operation continues with it. */
+  #showData(state: State, label: string, number: El531thNumber): void {
+    this.#edit(Equation.empty);
+    this.#showResult(
+      new Calculation(this.#equation, new Ending('Equals'), new El531thValue(number), null, false, label));
+    this.#state = state;
   }
 
   /** What an ending does with the result, except for ANS. The memory M can overflow; then nothing changes. */
@@ -692,6 +900,10 @@ export class El531thCalculator {
         }
 
         break;
+      case 'Data': {
+        const error = this.#statistics?.enter(evaluation.data!) ?? null;
+        return error === null ? null : { number: error, place: this.#equation.symbols.length };
+      }
       case 'ConvertAngle':
         this.#unit = ending.unit;
         break;
@@ -731,16 +943,36 @@ export class El531thCalculator {
     this.#memories.set('Answer', result.value);
   }
 
-  /** RCL: inside an equation it enters the memory, otherwise it shows its value at once. */
+  /** RCL: inside an equation it enters the memory or the statistics value, otherwise it shows its value at once. */
   #recallValue(symbol: Symbol): void {
-    if (!this.#isCleared && this.#state !== 'Result' && this.#state !== 'Memory') {
+    if (!this.#isCleared && !this.#isDataShown && this.#state !== 'Result' && this.#state !== 'Memory') {
       this.#enterSymbol(symbol);
       return;
     }
 
     this.#edit(Equation.empty.append([symbol]));
+    this.#statistics?.endSelection();
+    let value: El531thValue;
+    let place = 0;
+    try {
+      value = symbol.kind === 'Statistics'
+        ? new El531thValue(this.#statistics!.calculate(symbol.statistic))
+        : this.#memories.get(symbol.memory);
+      if (this.#base !== null) {
+        place = this.#equation.symbols.length;
+        value = new El531thValue(this.#base.convert(value.number));
+      }
+    } catch (error) {
+      if (isArithmeticError(error)) {
+        this.#showError({ number: 2, place });
+        return;
+      }
+
+      throw error;
+    }
+
     this.#state = 'Memory';
-    this.#shown = new Calculation(this.#equation, new Ending('Equals'), this.#memories.get(symbol.memory));
+    this.#shown = new Calculation(this.#equation, new Ending('Equals'), value);
   }
 
   /** The number goes into Y, but not into ANS. */
@@ -788,19 +1020,27 @@ export class El531thCalculator {
   #clearEquation(): void {
     this.#edit(Equation.empty);
     this.#constant = null;
+    this.#isModeNamed = false;
+    this.#statistics?.endSelection();
   }
 
-  /** CA, M-CLR 0, and the choice of a mode: everything but the settings and M, which only M-CLR clears. */
+  /**
+   * CA, M-CLR 0, and the choice of a mode: everything but the settings and M, which only M-CLR clears. The base is not a
+   * setting. The statistics mode stays, but not its data.
+   */
   #clearAll(): void {
     this.#menu = null;
     this.#clearEquation();
     this.#memories.clearAllButM();
+    this.#base = null;
+    this.#statistics?.clear();
     this.#playback.clear();
   }
 
   /** MODE 0, HOME, OFF, and also RESET. */
   #returnToNormalMode(): void {
     this.#clearAll();
+    this.#statistics = null;
   }
 
   /** RESET and M-CLR 1. */
@@ -816,8 +1056,13 @@ export class El531thCalculator {
   #showEntry(signs: number): El531thDisplay {
     const column = this.#equation.cursorColumn;
     const start = Math.max(column + this.#equation.cursorWidth - equationPlaces, 0);
-    const number = (this.#entry ?? new NumberEntry()).text;
-    const [equation, cut] = cutLine(this.#equation.text, start);
+    const number = this.#base === null
+      ? (this.#entry ?? new NumberEntry()).text
+      : textInBase(this.#entry?.mantissa ?? '0');
+    const text = this.#isModeNamed && this.#isCleared
+      ? `Stat ${statisticsModes.indexOf(this.#statistics!.mode)}`
+      : this.#equation.text;
+    const [equation, cut] = cutLine(text, start);
     const cursorForm: CursorForm = this.#isOverwriting ? 'Overwrite' : 'Insert';
     return {
       equation, cursorPlace: this.#isCleared ? null : column - start, cursorForm, number: number.number,
@@ -826,7 +1071,8 @@ export class El531thCalculator {
   }
 
   #showAnswer(signs: number): El531thDisplay {
-    const number = this.#format.formatValue(this.#shown.value);
+    const { value } = this.#shown;
+    const number = this.#base === null ? this.#format.formatValue(value) : textInBase(this.#base.format(value.number));
     const [equation, cut] = cutLine(this.#state === 'Random' ? this.#random.name : this.#shown.text, 0);
     return {
       equation, cursorPlace: null, cursorForm: 'Insert', number: number.number, exponent: number.exponent,
@@ -834,6 +1080,9 @@ export class El531thCalculator {
     };
   }
 }
+
+/** The lower line in a number base. */
+const textInBase = (digits: string): NumberText => ({ number: NumberBase.toLowerLine(digits), exponent: '' });
 
 /** The visible part of the upper line, and the signs ← and → for the hidden parts. */
 function cutLine(text: string, start: number): [text: string, signs: number] {

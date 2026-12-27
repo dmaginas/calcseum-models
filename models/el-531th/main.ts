@@ -8,7 +8,7 @@ const calculator = mount(El531th, {
   props: { nextRandomNumber: (count: number) => Math.floor(Math.random() * count) },
 });
 
-connect({ author: 'Dimos Maginas', version: '1.0.0', engineLine: 'Simulator' }, {
+connect({ author: 'Dimos Maginas', version: '1.1.0', engineLine: 'Simulator' }, {
   pressKey: calculator.pressComputerKey,
   releaseKey: calculator.releaseComputerKey,
   releaseAll: calculator.releaseHeldKeys,

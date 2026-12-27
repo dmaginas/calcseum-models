@@ -3,34 +3,45 @@ import { El531thNumber } from './el531th-number';
 import { El531thValue } from './el531th-value';
 import { Equation } from './equation';
 import type { Memory } from './memories';
+import type { NumberBase } from './number-base';
 
 /**
  * The keys that end a calculation. `ConvertAngle` is DRG▶; `ConvertTime` is ↔DEG during an entry, which ends the
- * equation like = before the result gets its other form; `ToPolar` is →rθ and `ToRectangular` →xy. The endings of the
- * number bases and the statistics come with story 7.
+ * equation like = before the result gets its other form; `ToPolar` is →rθ and `ToRectangular` →xy. `ConvertBase` is ▶BIN,
+ * ▶PEN, ▶OCT, ▶HEX, or ▶DEC; `EstimateX` is x' and `EstimateY` y', only in a regression mode; `Data` is DATA, only in the
+ * statistics mode.
  */
 export type EndingKind =
   | 'Equals' | 'Percent' | 'Store' | 'MemoryAdd' | 'MemorySubtract' | 'ConvertAngle' | 'ConvertTime' | 'ToPolar'
-  | 'ToRectangular';
+  | 'ToRectangular' | 'ConvertBase' | 'EstimateX' | 'EstimateY' | 'Data';
 
 /**
  * How a calculation ends. It stands behind the equation, but is not a part of it. `memory` is only for STO, `unit` only
- * for DRG▶: the new angular unit.
+ * for DRG▶: the new angular unit. `base` is only for a conversion of bases: the new one, or null for decimal numbers.
+ * `dataValues` is only for DATA: the most values that it takes.
  */
 export class Ending {
   readonly kind: EndingKind;
   readonly memory: Memory;
   readonly unit: AngularUnit;
+  readonly base: NumberBase | null;
+  readonly dataValues: number;
 
-  constructor(kind: EndingKind, memory: Memory = 'A', unit: AngularUnit = 'Deg') {
+  constructor(
+    kind: EndingKind,
+    { memory = 'A', unit = 'Deg', base = null, dataValues = 0 }:
+      { memory?: Memory; unit?: AngularUnit; base?: NumberBase | null; dataValues?: number } = {},
+  ) {
     this.kind = kind;
     this.memory = memory;
     this.unit = unit;
+    this.base = base;
+    this.dataValues = dataValues;
   }
 
   /** The most values that are separated by a comma. */
   get maxValues(): number {
-    return this.takesPair ? 2 : 1;
+    return this.takesPair ? 2 : this.kind === 'Data' ? this.dataValues : 1;
   }
 
   /** The coordinates that are converted, separated by a comma. */
@@ -59,6 +70,7 @@ export class Ending {
       case 'ConvertTime':
       case 'ToPolar':
       case 'ToRectangular':
+      case 'Data':
         return '=';
       case 'Percent':
         return '%';
@@ -70,14 +82,22 @@ export class Ending {
         return 'M-';
       case 'ConvertAngle':
         return `▶${this.unit.toUpperCase()}`;
+      case 'EstimateX':
+        return "x'";
+      case 'EstimateY':
+        return "y'";
+      case 'ConvertBase':
+        return `▶${this.base?.name ?? 'DEC'}`;
     }
   }
 }
 
 /**
  * A finished calculation, as the display shows it. `value` is the value in the lower line, in the form that is shown;
- * `other` the other one of two coordinates, null after all other calculations; `isSecondShown` only with coordinates:
- * the value is θ or y. `label` is the text before the ending if it is not the equation.
+ * `other` the other one of two coordinates or of two values x', null after all other calculations; `isSecondShown` only
+ * with coordinates: the value is θ or y. `label` is the text before the ending if it is not the equation. After a
+ * conversion of bases, the equation holds the new number, because the old digits can be invalid in the new base. For the
+ * data of the statistics, it is empty.
  */
 export class Calculation {
   readonly equation: Equation;

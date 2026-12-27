@@ -65,15 +65,15 @@ export const DisplaySigns = {
   Alpha: 4096,
   /** M: the memory M is not 0. */
   Memory: 8192,
-  /** b: the numbers are binary (story 7). */
+  /** b: the numbers are binary. */
   Binary: 16384,
-  /** P (story 7) */
+  /** P: they are pental. */
   Pental: 32768,
-  /** o (story 7) */
+  /** o: they are octal. */
   Octal: 65536,
-  /** H (story 7) */
+  /** H: they are hexadecimal. */
   Hexadecimal: 131072,
-  /** STAT: the statistics mode is on (story 7). */
+  /** STAT: the statistics mode is on. */
   Statistics: 262144,
 } as const;
 
