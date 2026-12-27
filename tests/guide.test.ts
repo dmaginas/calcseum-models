@@ -53,3 +53,9 @@ test('the web server allows the frame for both addresses of Calcseum', () => {
   expect(rules).toMatch(/^Header always unset X-Frame-Options$/m);
   expect(rules).toMatch(/^Header unset X-Frame-Options$/m);
 });
+
+/** Without the rule, a browser guesses how long a page stays current, and visitors see the old version after an upload. */
+test('browsers ask each time whether a page is still current', () => {
+  expect(read('server/.htaccess').replaceAll('\r\n', '\n'))
+    .toContain('<FilesMatch "\\.html$">\n  Header set Cache-Control "no-cache"\n</FilesMatch>');
+});

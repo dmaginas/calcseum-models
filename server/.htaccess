@@ -4,3 +4,9 @@ Header unset X-Frame-Options
 Header always unset X-Frame-Options
 Header unset Content-Security-Policy
 Header always set Content-Security-Policy "frame-ancestors https://emaginasion.com https://www.emaginasion.com"
+
+# Browsers ask each time whether a page is still current, so that visitors see a new version directly after the upload.
+# The files in `assets` need no rule: their names change with their content.
+<FilesMatch "\.html$">
+  Header set Cache-Control "no-cache"
+</FilesMatch>

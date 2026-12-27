@@ -15,7 +15,7 @@ Each model is a web page of its own. Calcseum shows it in a sandboxed frame and 
 | [models/php-example](models/php-example) | The same with an engine in PHP on the server |
 | [shared/calcseum.js](shared/calcseum.js) | The messages with Calcseum, for all models |
 | [docs/guide.md](docs/guide.md) | The guide for authors: messages, sound, server, admission |
-| [server/.htaccess](server/.htaccess) | Rules for the web server: only Calcseum may show the models in a frame |
+| [server/.htaccess](server/.htaccess) | Rules for the web server: only Calcseum may show the models in a frame, and browsers ask for a new version of each page |
 
 ## Build and test
 
