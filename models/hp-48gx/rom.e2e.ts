@@ -110,9 +110,13 @@ test('while the page is hidden, the emulator stands still', async ({ page }) => 
 
 /** INV-6 */
 test('the file is sent nowhere and stored nowhere', async ({ page }) => {
-  /** Everything that the page of Calcseum and that of the model store. A frame may have no access to it. */
+  /**
+   * Everything that the page of the model stores. Newer versions of Calcseum keep a copy of the file in their own
+   * storage for the next visit, and check that themselves, so the page of Calcseum does not count here. The model may
+   * have no access to a part.
+   */
   const readStorage = () =>
-    Promise.all([page.mainFrame(), findCode(page)].map((frame) => frame.evaluate(async () => {
+    findCode(page).evaluate(async () => {
       const read = async (get: () => unknown) => {
         try {
           return JSON.stringify(await get());
@@ -127,7 +131,7 @@ test('the file is sent nowhere and stored nowhere', async ({ page }) => {
         await read(async () => (await indexedDB.databases()).map(({ name }) => name)),
         await read(() => caches.keys()),
       ];
-    })));
+    });
 
   await open(page);
   const requests: string[] = [];
