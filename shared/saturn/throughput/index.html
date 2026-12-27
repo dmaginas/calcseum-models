@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Saturn throughput</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 2rem;
+        line-height: 1.5;
+      }
+
+      output {
+        display: block;
+        font-size: 2rem;
+        font-variant-numeric: tabular-nums;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Only for a measurement by hand: npx vite shared/saturn/throughput --host. It is not part of the site. -->
+    <h1>Saturn throughput</h1>
+    <p>GX units per second of the loop of ThroughputTests.cs, for one second after a warm-up. At least 16 million are needed.</p>
+    <output id="result">Measuring…</output>
+    <p id="results"></p>
+    <button id="again" type="button" disabled>Measure again</button>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

@@ -6,21 +6,26 @@ import { repository } from './guide.ts';
 
 /**
  * REQ-44: the desktop app and the web model pass the same cases. The originals are in Calcseum, and `cases` in the
- * folder of a model has the copies.
+ * folder of a model, or of a library in `shared`, has the copies.
  */
 const originals = join(calcseum, 'tests/cases');
-const copies = globSync('models/*/cases/*.json', { cwd: repository }).map((name) => name.replaceAll('\\', '/')).sort();
+const copies = globSync(['models/*/cases/*.json', 'shared/*/cases/*.json'], { cwd: repository })
+  .map((name) => name.replaceAll('\\', '/'))
+  .sort();
 
 /** Git can change the ends of the lines. */
 const read = (file: string) => readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
 
-test('Calcseum is there, and the HP-35 has its cases', () => {
+test('Calcseum is there, and the HP-35 and the Saturn have their cases', () => {
   expect(
     existsSync(originals),
     `The test cases of Calcseum are not in ${originals}. Clone Calcseum beside this repository, or name its folder in CALCSEUM`,
   ).toBe(true);
   expect(copies).toEqual(expect.arrayContaining(
-    ['hp-35-functions', 'hp-35-rom', 'hp-35'].map((name) => `models/hp-35/cases/${name}.json`),
+    [
+      ...['hp-35-functions', 'hp-35-rom', 'hp-35'].map((name) => `models/hp-35/cases/${name}.json`),
+      'shared/saturn/cases/saturn.json',
+    ],
   ));
 });
 

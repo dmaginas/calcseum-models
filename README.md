@@ -14,6 +14,7 @@ Each model is a web page of its own. Calcseum shows it in a sandboxed frame and 
 | [models/example](models/example) | An invented calculator in plain HTML and JavaScript. The guide explains it |
 | [models/php-example](models/php-example) | The same with an engine in PHP on the server |
 | [shared/calcseum.js](shared/calcseum.js) | The messages with Calcseum, for all models |
+| [shared/saturn](shared/saturn) | The Saturn processor of the HP 48GX in TypeScript, without a memory map, display, or keys. It gives the same results as `src/Calcseum.Saturn` of Calcseum and passes its cases in `cases` |
 | [docs/guide.md](docs/guide.md) | The guide for authors: messages, sound, server, admission |
 | [server/.htaccess](server/.htaccess) | Rules for the web server: only Calcseum may show the models in a frame, and browsers ask for a new version of each page |
 
@@ -42,7 +43,9 @@ npm test
 
 To see a model in the showcase while you work on it, run `npm run dev` here and in the folder `web` of Calcseum. For that time, replace `https://calcseum-models.emaginasion.com` in `Calcseum/web/public/models.json` with `http://localhost:5180`, in `ownServers` too. Do not commit this change.
 
-The files in `models/hp-35/cases`, `models/mg-880/cases`, and `models/el-531th/cases` are copies. The originals are in `tests/cases` of Calcseum: change them there first, then copy them. The tests fail while they differ. GitHub compares with the branch `main` of Calcseum, so push Calcseum first.
+The files in `models/hp-35/cases`, `models/mg-880/cases`, `models/el-531th/cases`, and `shared/saturn/cases` are copies. The originals are in `tests/cases` of Calcseum: change them there first, then copy them. The tests fail while they differ. GitHub compares with the branch `main` of Calcseum, so push Calcseum first.
+
+To measure the speed of the Saturn processor by hand, run `npx vite shared/saturn/throughput --host` and open the address that it shows, also on a phone in the same network. The page runs a loop for one second and shows the GX units per second; at least 16 million are needed. It is not part of the site.
 
 Some unit tests of the HP-35 need its original program, version 2. They read it from `roms/hp-35-v2.rom` in the folder of Calcseum, in the form that the [README of the HP-35](models/hp-35/README.md#form-of-the-file) describes. You need the right to use this file. Without it, these tests are skipped, as on GitHub, and that is no error. Never put a ROM into this repository: Git ignores files `*.rom`, and `npm run build` stops if one is in the folder `models`.
 
