@@ -45,7 +45,7 @@ The menu shows whether the program runs, here with a file named `gxrom-k`.
 
 The emulator runs at the speed of the original and gets the time of the device in each frame. If the page stood still, for example while the device was busy, it makes up at most 100 ms; the rest only moves its clock. At the start, its clock gets the date and time of the device. While the page is hidden, for example in another tab, the calculator stands still, and at the return its clock gets the missed time.
 
-The bare processor of [shared/saturn](../../shared/saturn), with nothing but memory around it, ran 40.7 million GX units per second on an iPhone with Safari, about five times the speed of the original, see the [README](../../README.md#build-and-test) of this repository. This model does more in each step: the memory map, the keys, and the clock. Its own speed on a phone has not been measured yet. A phone that is too slow falls behind while the program calculates; the clock stays right.
+The bare processor of [shared/saturn](../../shared/saturn), with nothing but memory around it, ran 40.7 million GX units per second on an iPhone with Safari, about five times the speed of the original, see the [README](../../README.md#build-and-test) of this repository. This model does more in each step: the memory map, the keys, and the clock. It has not been measured, but on 2026-12-27 it kept up on a phone while it calculated. A phone that is too slow falls behind while the program calculates; the clock stays right.
 
 ## Test cases
 
