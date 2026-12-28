@@ -9,10 +9,42 @@ on:
 permissions:
   contents: read
 
+# Both jobs together do what "npm test" does. The browsers have a machine each, because their tests take most of the time.
 jobs:
-  test:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: calcseum-models
+          persist-credentials: false
+      # The tests compare the test cases with those of Calcseum.
+      - uses: actions/checkout@v7
+        with:
+          repository: dmaginas/Calcseum
+          path: Calcseum
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+        working-directory: Calcseum/web
+      - run: npm ci
+        working-directory: calcseum-models
+      - run: npm run check
+        working-directory: calcseum-models
+      - run: npm run test:unit
+        working-directory: calcseum-models
+
+  browser:
+    name: ${{ matrix.browser }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false # An error in one browser does not hide those in the others.
+      matrix:
+        browser: [chromium, firefox, webkit]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -31,8 +63,10 @@ jobs:
         working-directory: Calcseum/web
       - run: npm ci
         working-directory: calcseum-models
-      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        working-directory: calcseum-models
+      - run: npm run build
         working-directory: calcseum-models
       # PHP is part of the image.
-      - run: npm test
+      - run: npm run test:browser -- --project=${{ matrix.browser }}
         working-directory: calcseum-models
