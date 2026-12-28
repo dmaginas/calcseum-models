@@ -1,11 +1,12 @@
 import { type SaturnBus, SaturnLines, SaturnProcessor } from '../../shared/saturn/index.ts';
 import { Beeper } from './beeper';
+import { CardSlots } from './card-slots';
 import { keyLines, KeyMatrix } from './key-matrix';
 import { MemoryMap } from './memory-map';
 import { loadProcessor, saveProcessor } from './processor-state';
 import { HardwareRegisters } from './registers';
 import type { Hp48gxRom } from './rom-file';
-import { StateError, type StateReader } from './state-reader';
+import type { StateReader } from './state-reader';
 import type { StateWriter } from './state-writer';
 
 /**
@@ -21,13 +22,11 @@ const unitsWithoutDisplay = 7_083;
 const slowOffset = 0x38;
 const slowReadTime = 5;
 
-const slotCount = 2;
-
 const stepsPerSecond = HardwareRegisters.stepsPerSecond;
 
 /**
  * Everything around the processor: memory, registers, timers, and keys. The time is counted in units that fit both
- * speeds. Hp48gxMachine.cs of Calcseum is the reference, without cards.
+ * speeds. Hp48gxMachine.cs of Calcseum is the reference.
  */
 export class Hp48gxMachine implements SaturnBus {
   readonly registers = new HardwareRegisters();
@@ -36,19 +35,15 @@ export class Hp48gxMachine implements SaturnBus {
 
   readonly beeper = new Beeper();
 
+  /** The two slots. After a change, {@link updateCards} tells the card detection. */
+  readonly cards = new CardSlots();
+
   readonly processor: SaturnProcessor;
 
   readonly #memory: MemoryMap;
 
   /** The part of the next step of the timers that has passed, in 1/8192 of a unit. */
   #partOfStep = 0;
-
-  /**
-   * The latch of the bank switcher and the card bits that the detection saw last, as they were in the state that was
-   * loaded. The program that runs does not change them here yet, unlike in the C# engine; that comes with the cards.
-   */
-  #latch = 0;
-  #seenCards = 0;
 
   #hasMovedData = false;
 
@@ -62,7 +57,7 @@ export class Hp48gxMachine implements SaturnBus {
   movedSeconds = 0;
 
   constructor(rom: Hp48gxRom) {
-    this.#memory = new MemoryMap(rom.nibbles, this.registers);
+    this.#memory = new MemoryMap(rom.nibbles, this.registers, this.cards);
     this.processor = new SaturnProcessor(this);
     this.processor.reset();
     this.beeper.start(this.processor.out);
@@ -71,6 +66,11 @@ export class Hp48gxMachine implements SaturnBus {
   /** The time since the start in seconds, wherever the origin is. */
   get seconds(): number {
     return this.movedSeconds + this.time / unitsPerSecond;
+  }
+
+  /** The latch of the bank switcher, bits 6 to 1 of the address (hp48gx-hardware.md, 1.3). */
+  get bankLatch(): number {
+    return this.#memory.latch;
   }
 
   /** The nibbles of the RAM, wherever the program has put it. */
@@ -123,7 +123,7 @@ export class Hp48gxMachine implements SaturnBus {
 
   read(address: number): number {
     this.#hasMovedData = true;
-    const nibble = this.#memory.read(address);
+    const nibble = this.#memory.readData(address);
     if (!this.#memory.isRegister(address)) {
       this.registers.addToCrc(nibble);
     } else if ((address & 0x3f) === slowOffset) {
@@ -187,24 +187,23 @@ export class Hp48gxMachine implements SaturnBus {
     this.beeper.start(this.processor.out);
   }
 
-  /** The part of the state that came with the cards (hp48gx-hardware.md, 12.4), with both slots empty. */
-  saveCards(writer: StateWriter): void {
-    writer.byte(this.#latch);
-    writer.byte(this.#seenCards);
-    for (let slot = 0; slot < slotCount; slot++) {
-      writer.int32(0);
-    }
+  /** The slots changed: the card detection sees it when it next runs. */
+  updateCards(): void {
+    this.registers.cards = this.cards.status;
   }
 
-  /** This engine has no cards yet, so it cannot read a state with one. */
+  /** The part of the state that came with the cards (hp48gx-hardware.md, 12.4): the latch, the seen card bits, and the slots. */
+  saveCards(writer: StateWriter): void {
+    writer.byte(this.#memory.latch);
+    writer.byte(this.registers.seenCards);
+    this.cards.save(writer);
+  }
+
   loadCards(reader: StateReader): void {
-    this.#latch = reader.byte() & 0x3f;
-    this.#seenCards = reader.byte() & 0xf;
-    for (let slot = 0; slot < slotCount; slot++) {
-      if (reader.int32() !== 0) {
-        throw new StateError('The state has a memory card.');
-      }
-    }
+    this.#memory.latch = reader.byte() & 0x3f;
+    this.registers.seenCards = reader.byte() & 0xf;
+    this.cards.load(reader);
+    this.updateCards();
   }
 
   #unitsToNextStep(): number {

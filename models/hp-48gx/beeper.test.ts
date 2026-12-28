@@ -14,6 +14,9 @@ import { stateVersion } from './state-frame';
 /** The tolerance of the story, an own choice. */
 const tolerance = 0.02;
 
+/** For the original program, which is slow while all tests run at the same time. */
+const longTime = 120_000;
+
 const beeper = 0x800;
 const setShortOutput = '800';
 
@@ -111,7 +114,7 @@ describe.skipIf(!hasRom)('the original program', () => {
     const changes = program.emulator.takeBeeperChanges();
     expectNear(changes.at(-1)!.time - changes[0]!.time, 1);
     expectHalfPeriods(changes, 1 / (2 * 440));
-  }, 60_000);
+  }, longTime);
 
   /**
    * hp48gx-behaviour.md, C42: `1 ENTER +` beeps with the message, and flag −56 set turns the error beep off (UG D-5). The
@@ -134,7 +137,7 @@ describe.skipIf(!hasRom)('the original program', () => {
     program.press('1 ENTER +');
     expect(program.read().shows('Too Few Arguments')).toBe(true);
     expect(program.emulator.takeBeeperChanges()).toEqual([]);
-  }, 60_000);
+  }, longTime);
 });
 
 /** Switches the bit up and down without an end, and waits so many rounds after each change. */

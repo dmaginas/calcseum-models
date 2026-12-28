@@ -7,8 +7,8 @@ import { expectKeptFiles } from '../../tests/kept-files';
 import { Screen } from './display-reader';
 import { OwnRom } from './own-rom';
 import {
-  choose, chooseFile, chooseText, click, display, expectMenu, expectNotice, findCode, findKey, loadText, name, noFileLine,
-  open, readPicture, readStates, removeText, type RomFile, saveText, setHidden, soundText, waitUntilIdle,
+  choose, chooseFile, chooseText, click, display, expectMenu, expectNotice, findCode, findKey, name, noFileLine, open,
+  programTextsWithEmptySlots, readPicture, readStates, removeText, type RomFile, setHidden, soundText, waitUntilIdle,
 } from './page';
 import { parseKeys } from './shared-cases';
 
@@ -276,7 +276,7 @@ test.describe('with a sound output', () => {
 
     await chooseFile(page, short);
     const line = 'Emulator: short.bin, revision Z';
-    await expectMenu(page, line, chooseText, removeText, loadText, saveText);
+    await expectMenu(page, line, ...programTextsWithEmptySlots);
     await expectSound(false);
     const expectSilentTone = async (count: number) => {
       await click(page, 'Digit1');
@@ -300,7 +300,7 @@ test.describe('with a sound output', () => {
     await expectSound(true);
     await choose(page, name);
     await expect(display(page)).toBeVisible();
-    await expectMenu(page, line, chooseText, removeText, loadText, saveText);
+    await expectMenu(page, line, ...programTextsWithEmptySlots);
     await expectSound(true);
     await click(page, 'Digit1');
     await expect.poll(async () => (await readTones(page)).length).toBe(1);

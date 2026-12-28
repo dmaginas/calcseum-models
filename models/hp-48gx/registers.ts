@@ -31,12 +31,14 @@ const timer1Value = 0x37;
 const timer2Value = 0x38;
 
 const serialOn = 8;
+const cardDetectOn = 8;
+const cardMoved = 2;
 const emptyBufferInterrupt = 4;
 
 /**
- * The 64 nibbles of the hardware registers (hp48gx-hardware.md, section 2), without batteries, cards, and partners of
+ * The 64 nibbles of the hardware registers (hp48gx-hardware.md, section 2), without batteries and partners of
  * the serial port and of the infrared light. The offsets are those from the base, so 0x28 is the address 00128.
- * HardwareRegisters.cs of Calcseum is the reference; without cards, 10F always reads 0 and SMP is never set.
+ * HardwareRegisters.cs of Calcseum is the reference.
  */
 export class HardwareRegisters {
   /** TIMER2 counts so often in a second. */
@@ -50,6 +52,12 @@ export class HardwareRegisters {
 
   /** The steps of the clock since the start, also while the timers stand still. */
   clock = 0;
+
+  /** The card bits of 10F as the slots are now, with the numbering of the GX (hp48gx-hardware.md, 2.4). */
+  cards = 0;
+
+  /** The card bits that the card detection saw last. A difference sets SMP. */
+  seenCards = 0;
 
   /** A selected key is down, without ON. */
   isKeyDown = false;
@@ -107,7 +115,7 @@ export class HardwareRegisters {
     return isVisible ? this.#readStored(annunciators, 2) & 0x3f : 0;
   }
 
-  /** NINT: SWINT. Without cards, SMP stays as the program wrote it. */
+  /** NINT: a moved card or SWINT. */
   get isNintActive(): boolean {
     return (this.#nibbles[cardDetect]! & 3) !== 0;
   }
@@ -115,6 +123,10 @@ export class HardwareRegisters {
   /** A timer wakes the processor. */
   get isWakeActive(): boolean {
     return this.#timer1.isWaking || this.#timer2.isWaking;
+  }
+
+  get #isCardDetectionOn(): boolean {
+    return (this.#nibbles[cardDetect]! & cardDetectOn) !== 0;
   }
 
   get #isSerialRequesting(): boolean {
@@ -149,8 +161,7 @@ export class HardwareRegisters {
       case chipMode:
         return 0;
       case cardStatus:
-        // No card is in a slot, so the detection shows none (hp48gx-hardware.md, 2.4).
-        return 0;
+        return this.#isCardDetectionOn ? this.cards : 0;
       case serialReceive:
         return 8;
       case serviceRequest:
@@ -219,6 +230,12 @@ export class HardwareRegisters {
     this.clock += steps;
     if (!this.isTimer2Running) {
       return;
+    }
+
+    // The card detection runs with TIMER2 and sets SMP once for each change (hp48gx-hardware.md, 2.4).
+    if (this.cards !== this.seenCards && this.#isCardDetectionOn) {
+      this.seenCards = this.cards;
+      this.#nibbles[cardDetect]! |= cardMoved;
     }
 
     // TIMER1 makes a step each time the lower 9 bits of TIMER2 pass 0.

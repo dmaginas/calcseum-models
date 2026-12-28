@@ -11,6 +11,22 @@ export const removeText = 'Remove ROM file';
 export const loadText = 'Load object…';
 export const saveText = 'Save object…';
 export const soundText = 'Sound';
+
+/** The entries of the slots, with the sizes of hp48gx-hardware.md, 12.6. */
+export const newCardText = (slot: number, size: string) => `Slot ${slot}: New RAM card ${size}`;
+export const cardFileText = (slot: number) => `Slot ${slot}: Card from file…`;
+export const saveCardText = (slot: number) => `Slot ${slot}: Save card…`;
+export const removeCardText = (slot: number) => `Slot ${slot}: Remove card`;
+export const usedSlotTexts = (slot: number) => [saveCardText(slot), removeCardText(slot)];
+export const emptySlot1Texts = [...['32 KB', '128 KB'].map((size) => newCardText(1, size)), cardFileText(1)];
+export const emptySlot2Texts = [
+  ...['32 KB', '128 KB', '512 KB', '1 MB', '2 MB', '4 MB'].map((size) => newCardText(2, size)), cardFileText(2),
+];
+
+/** The entries of a program that runs, before those of the slots; and all of them with both slots empty. */
+export const programTexts = [chooseText, removeText, loadText, saveText];
+export const programTextsWithEmptySlots = [...programTexts, ...emptySlot1Texts, ...emptySlot2Texts];
+
 export const noFileLine = 'No program: no ROM file chosen';
 
 /** Opens Calcseum with its shipped list and the HP 48GX as the last model, so the page shows it at once. */
@@ -171,6 +187,21 @@ export async function readStates(page: Page): Promise<Map<string, Uint8Array>> {
   });
   return new Map(entries.map(([key, text]) => [key, new Uint8Array(Buffer.from(text, 'latin1'))]));
 }
+
+/** Replaces the state that the browser keeps under this key. */
+export const writeState = (page: Page, key: string, state: Uint8Array): Promise<void> =>
+  findCode(page).evaluate(async ([key, text]) => {
+    const database = await new Promise<IDBDatabase>((resolve) => {
+      const request = indexedDB.open('hp-48gx');
+      request.onsuccess = () => resolve(request.result);
+    });
+    await new Promise<void>((resolve) => {
+      const transaction = database.transaction('states', 'readwrite');
+      transaction.objectStore('states').put(Uint8Array.from(text, (letter) => letter.charCodeAt(0)), key);
+      transaction.oncomplete = () => resolve();
+    });
+    database.close();
+  }, [key, Buffer.from(state).toString('latin1')] as const);
 
 /** The place in the window for a place in the drawing. */
 export async function locate(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {

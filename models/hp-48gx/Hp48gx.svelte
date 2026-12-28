@@ -1,8 +1,8 @@
 <!--
   @component The HP 48GX: passes the keys to the emulator, shows its picture, and plays the tones of its beeper. It
   gives the emulator the time of the device in each frame, and lets the browser keep its state. It loads and saves
-  objects as files, and shows the reason if that is refused. Without a valid ROM file, nothing runs, and the display says
-  so. The drawing is that of the desktop plugin (hp48gx-look.md).
+  objects as files, puts memory cards into the slots, and shows the reason if that is refused. Without a valid ROM file,
+  nothing runs, and the display says so. The drawing is that of the desktop plugin (hp48gx-look.md).
 -->
 <script lang="ts">
   import { untrack } from 'svelte';
@@ -69,11 +69,13 @@
   /** The load or save that waits for the program. */
   let waiting: Transfer | undefined;
 
-  /** Counts the cancels, so that a file that is still being read is not loaded after one. */
+  /** Counts the cancels, so that an object or a card that is still being read is not used after one. */
   let cancels = 0;
 
-  /** Why the last load or save was refused, until the user closes the message. */
+  /** Why the last load, save, or change of a card was refused, until the user closes the message. */
   let message: string | undefined = $state();
+
+  const unreadableFile = 'The browser cannot read the file.';
 
   let frame = 0;
 
@@ -136,7 +138,7 @@
     } else if (isTooLarge) {
       showMessage(`The file is larger than ${largestObjectFile / 1024} KB, so it holds no object of the HP 48GX.`);
     } else {
-      showMessage('The browser cannot read the file.');
+      showMessage(unreadableFile);
     }
   }
 
@@ -154,6 +156,61 @@
   export function cancelExchange(): void {
     cancels++;
     endWaiting();
+  }
+
+  /** Undefined while no program runs. */
+  export function hasCard(slot: number): boolean | undefined {
+    return running?.emulator.hasCard(slot);
+  }
+
+  /** The result of this and the next two functions is whether the slot has changed. If not, a message says why. */
+  export function insertNewCard(slot: number, size: number): boolean {
+    return running !== undefined && finishCardChange(running.emulator.insertCard(slot, undefined, size));
+  }
+
+  /** A file that the emulator would refuse is not read at all, because it can be large. */
+  export async function insertCardFile(slot: number, file: File): Promise<boolean> {
+    if (!running) {
+      return false;
+    }
+
+    const refusal = running.emulator.checkCardSize(slot, file.size);
+    if (refusal !== undefined) {
+      return finishCardChange(refusal);
+    }
+
+    const before = cancels;
+    const content = await file.arrayBuffer().catch(() => undefined);
+    if (!running || before !== cancels) {
+      return false;
+    }
+
+    // The user can have switched the calculator on or filled the slot meanwhile, so the emulator checks once more.
+    return finishCardChange(
+      content ? running.emulator.insertCard(slot, new Uint8Array(content), content.byteLength) : unreadableFile,
+    );
+  }
+
+  export function removeCard(slot: number): boolean {
+    return running !== undefined && finishCardChange(running.emulator.removeCard(slot));
+  }
+
+  /** Gives the card as a file at once, also while the calculator is on or an object waits. */
+  export function saveCard(slot: number, saveFile: (file: File) => void): void {
+    const card = running?.emulator.readCard(slot);
+    if (card) {
+      saveFile(new File([card], `card-${slot}.bin`, { type: 'application/octet-stream' }));
+    }
+  }
+
+  function finishCardChange(refusal: string | undefined): boolean {
+    if (refusal !== undefined) {
+      showMessage(refusal);
+      return false;
+    }
+
+    running?.keepTimes.noteWork(performance.now()); // So the change is stored without a key of the user.
+    return true;
   }
 
   function endWaiting(): void {

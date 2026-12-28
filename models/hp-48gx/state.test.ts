@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { KeyInterruptState, SaturnProcessor } from '../../shared/saturn/index.ts';
 import { Hp48gxEmulator, parseRomFile } from './emulator';
 import { Hp48gxMachine } from './machine';
-import { OwnRom } from './own-rom';
+import { createCardContent, OwnRom } from './own-rom';
 import { hashRom, stateVersion, unwrapState, wrapState } from './state-frame';
 import { StateError, StateReader } from './state-reader';
 import { StateWriter } from './state-writer';
@@ -262,21 +262,91 @@ test('a state of version 1 opens and is written as version 2', () => {
   expect(Hp48gxEmulator.restore(rom, { version: 1, content })).toBeUndefined();
 });
 
-/** Section 12.4, card part. The C# engine can have used the latch and seen a card that is gone. */
-test('the card part keeps its values, but a card is not readable', () => {
+/** Section 12.4, card part. The latch and the seen bits keep their values also without a card. */
+test('the card part keeps its values', () => {
   const content = new Hp48gxEmulator(rom).save();
   const cards = content.length - cardPartSize;
   content[cards] = 0x3f;
   content[cards + 1] = 0xa;
   expectSame(restore(content).save(), content);
+});
 
-  for (const slot of [0, 1]) {
-    const size = new Uint8Array(4);
-    new DataView(size.buffer).setInt32(0, 32_768, true);
-    const place = cards + 2 + 4 * slot;
-    const withCard = new Uint8Array([...content.subarray(0, place), ...size, ...new Uint8Array(32_768), ...content.subarray(place + 4)]);
-    expect(Hp48gxEmulator.restore(rom, { version: 2, content: withCard })).toBeUndefined();
-  }
+/** Section 12.6: a slot does not take each size, so a content with another one is not from the engine. */
+test('a card that does not fit its slot is not usable', () => {
+  const content = new Hp48gxEmulator(rom).save();
+  const cards = content.length - cardPartSize;
+  const openWithCard = (slot: number, size: number, length = size) => {
+    const sizeBytes = new Uint8Array(4);
+    new DataView(sizeBytes.buffer).setInt32(0, size, true);
+    const place = cards + 2 + 4 * (slot - 1);
+    const withCard = new Uint8Array([...content.subarray(0, place), ...sizeBytes, ...new Uint8Array(length), ...content.subarray(place + 4)]);
+    return Hp48gxEmulator.restore(rom, { version: 2, content: withCard });
+  };
+
+  expect(openWithCard(1, 32_768)?.readCard(1)?.length).toBe(32_768);
+  expect(openWithCard(2, 524_288)?.readCard(2)?.length).toBe(524_288);
+  expect(openWithCard(1, 65_536)).toBeUndefined();
+  expect(openWithCard(1, 524_288)).toBeUndefined();
+  expect(openWithCard(2, 32_768, 1000)).toBeUndefined();
+  expect(openWithCard(2, -1, 0)).toBeUndefined();
+});
+
+/**
+ * REQ-25: the C# engine ran the same program with the same cards and keys for the same times, and these are the SHA-256
+ * of its states (Hp48gxEmulator.Save of Calcseum, measured on 2026-12-28). So both engines give the same bytes, with the
+ * content of the cards, the latch, and the seen card bits; and this engine writes again what it read.
+ */
+test('a state with two cards is byte for byte that of the C# engine', async () => {
+  const cardRom = OwnRom.createCardCounter().toRom();
+  const cardRomHash = await hashRom(cardRom);
+  const card1 = createCardContent(131_072, 1);
+  const card2 = createCardContent(524_288, 2);
+  const emulator = new Hp48gxEmulator(cardRom);
+  emulator.advance(10);
+  expect(emulator.insertCard(1, card1, card1.length)).toBeUndefined();
+  emulator.advance(10);
+  expect(emulator.insertCard(2, card2, card2.length)).toBeUndefined();
+  pressOn(emulator);
+  emulator.advance(100.25);
+  // The program has written into both cards.
+  expect(emulator.readCard(1)![0]).not.toBe(card1[0]);
+  expect(emulator.readCard(2)![3 * 131_072]).not.toBe(card2[3 * 131_072]);
+
+  const content = emulator.save();
+  const both = await wrapState(cardRomHash, content);
+  expect(sha256(both).toString('hex')).toBe('d2bd7b38ab9dff50139486d60af697b6539fbf467858ea6ba80f454fd8b50aad');
+  expectSame(Hp48gxEmulator.restore(cardRom, { version: stateVersion, content })!.save(), content);
+
+  expect(emulator.removeCard(1)).toBeUndefined();
+  emulator.advance(10);
+  const one = await wrapState(cardRomHash, emulator.save());
+  expect(sha256(one).toString('hex')).toBe('9e9648c328c968c04f00540a22c6ce59a6522247aff6ef17cb24685919b93c9c');
+
+  // REQ-25, State not usable: a changed byte in a card.
+  both[both.length - 100_000]! ^= 1;
+  expect(await unwrapState(cardRomHash, both)).toBe('damaged');
+});
+
+/**
+ * REQ-25: version 1.3.0 of the web model did not follow the latch, but wrote 0. The SHA-256 is the one of the state that
+ * its engine wrote with this program (commit e310abe, measured on 2026-12-28). It goes on with both slots empty.
+ */
+test('a state of version 1.3.0 of the web model opens', async () => {
+  const cardRom = OwnRom.createCardCounter().toRom();
+  const emulator = new Hp48gxEmulator(cardRom);
+  emulator.advance(40.5);
+  pressOn(emulator);
+  emulator.advance(100);
+  expect(emulator.machine.bankLatch).toBe(0x23);
+  const content = emulator.save().fill(0, -cardPartSize);
+  const state = await wrapState(await hashRom(cardRom), content);
+  expect(sha256(state).toString('hex')).toBe('2efe75edeb4656c50667440f634c7fe3b7cdcf820f042fb55fb783e36f2199de');
+
+  const copy = Hp48gxEmulator.restore(cardRom, { version: stateVersion, content })!;
+
+  expect([copy.hasCard(1), copy.hasCard(2)]).toEqual([false, false]);
+  expectSame(copy.save(), content);
+  expect(copy.insertCard(1, undefined, 32_768)).toBeUndefined();
 });
 
 test('a content with a wrong length is not usable', () => {
@@ -344,6 +414,13 @@ test('the state holds no part of the ROM', async () => {
     }
   }
 }, 60_000);
+
+/** For 50.5 ms, as in the C# run. */
+function pressOn(emulator: Hp48gxEmulator): void {
+  emulator.press('On');
+  emulator.advance(50.5);
+  emulator.release('On');
+}
 
 function saveMachine(machine: Hp48gxMachine): Uint8Array {
   const writer = new StateWriter();

@@ -5,11 +5,12 @@ The HP 48GX from 1993: an emulator that runs the original program from a [ROM fi
 - [Hardware](https://github.com/dmaginas/Calcseum/blob/main/_bmad-output/epic-hp-48gx/hp48gx-hardware.md): the memory map, the registers, the timers, the display, and the keys that the emulator has to reproduce, from public descriptions.
 - [Behaviour](https://github.com/dmaginas/Calcseum/blob/main/_bmad-output/epic-hp-48gx/hp48gx-behaviour.md): the cases from the guides of HP, and how the emulator is checked.
 
-The processor is the Saturn of [shared/saturn](../../shared/saturn). The engine here is a port of `src/Calcseum.Hp48gx` of Calcseum, without memory cards. The drawing and the computer keyboard are those of the desktop plugin `src/Calcseum.Hp48gx.Plugin`, after the [look](https://github.com/dmaginas/Calcseum/blob/main/_bmad-output/epic-hp-48gx/hp48gx-look.md): "Calcseum" stands in the place of the logo, and the small picture above 128K RAM is left out. See [Operation](#operation).
+The processor is the Saturn of [shared/saturn](../../shared/saturn). The engine here is a port of `src/Calcseum.Hp48gx` of Calcseum. The drawing and the computer keyboard are those of the desktop plugin `src/Calcseum.Hp48gx.Plugin`, after the [look](https://github.com/dmaginas/Calcseum/blob/main/_bmad-output/epic-hp-48gx/hp48gx-look.md): "Calcseum" stands in the place of the logo, and the small picture above 128K RAM is left out. See [Operation](#operation).
 
 | Path | Content |
 |---|---|
 | `emulator.ts`, `machine.ts`, `memory-map.ts`, `rom-file.ts`, … | The emulator, and the reader of the ROM file. They know nothing of the page and have no clock |
+| `card-slots.ts` | The two slots for [memory cards](#memory-cards) |
 | `processor-state.ts`, `state-writer.ts`, `state-reader.ts`, `state-frame.ts` | The state of the emulator as bytes, in the form of the desktop app |
 | `real-time.ts` | Gives the emulator the time of the device, frame by frame |
 | `state-store.ts`, `keep-times.ts` | The [kept memory](#kept-memory): the only way to the storage of the browser, and when the page stores |
@@ -19,7 +20,7 @@ The processor is the Saturn of [shared/saturn](../../shared/saturn). The engine 
 | `drawing.ts`, `key-places.ts`, `key-labels.ts`, `front-labels.ts`, `label-part.ts` | The measures, the places of the keys, and the labels, with the names of the desktop plugin |
 | `computer-keyboard.ts` | The keys of the computer keyboard |
 | `*.glyphs.ts` | The outlines of the letters, with the licence of their font beside them; `extract-glyphs.py` writes them |
-| `main.ts` | The connection with Calcseum, with the author, the version, and the entries for the ROM file, the objects, and the sound |
+| `main.ts` | The connection with Calcseum, with the author, the version, and the entries for the ROM file, the objects, the cards, and the sound |
 | `own-rom.ts`, `machines.ts` | Programs of our own, with which the tests check the emulator without a ROM |
 | `original-program.ts`, `display-reader.ts`, `shared-cases.ts` | The tests with the original program: they read the text of the display |
 | `cases` | The test cases, a copy |
@@ -29,8 +30,8 @@ The processor is the Saturn of [shared/saturn](../../shared/saturn). The engine 
 
 - Press the keys with the mouse or a finger. A key counts when it goes down and stays down as long as you hold it; you can hold several at the same time. A finger may also touch the gap beside a key: the nearer key counts, as on the HP-35.
 - The calculator fills the window. Where a pixel of the display comes within 1 % of a whole number of screen pixels, each of its 131 × 64 pixels gets exactly that number, so that all are squares of the same size; otherwise they are drawn as measured, slightly soft at the edges, as in the desktop app.
-- The contrast, the back, and the card slots are missing.
-- A message over the calculator says why a [load or a save](#objects-as-files) was refused. Close it with its button, Enter, or Esc. Until then, no key reaches the calculator, and keys that were held go up. The calculator runs on behind it.
+- The contrast and the back are missing. The card slots are not drawn; the [cards](#memory-cards) are in the menu.
+- A message over the calculator says why a [load or a save](#objects-as-files) or a change of a [memory card](#memory-cards) was refused. Close it with its button, Enter, or Esc. Until then, no key reaches the calculator, and keys that were held go up. The calculator runs on behind it.
 
 ### Computer keyboard
 
@@ -70,15 +71,16 @@ The browser reads the file on your device; it is sent nowhere. Calcseum keeps a 
 
 ### Kept memory
 
-The browser keeps the memory of the calculator on your device: programs, variables, the stack, and the settings. When you return from another model, load the page again, or come back another day, the calculator goes on where it was, without a question, and its clock gets the date and time of the device. If it was off, it stays off until you press ON.
+The browser keeps the memory of the calculator on your device: programs, variables, the stack, the settings, and the [memory cards](#memory-cards). When you return from another model, load the page again, or come back another day, the calculator goes on where it was, without a question, and its clock gets the date and time of the device. If it was off, it stays off until you press ON.
 
-- **When it is stored:** about half a second after the program has done the work of your last key, once a minute while the calculator is shown, at once when the page is hidden, for example in another tab, and before you remove or change the ROM file. If you choose another model or close the page right after a key, this last step can be lost.
-- **One for each ROM:** each ROM has a memory of its own, for example each revision. The name of the file does not matter. `Remove ROM file` and a file that is not valid delete no memory: choose the same ROM again, and it is there.
-- **Where it is:** in the storage of the browser, in the database `hp-48gx` of the address of this model. It contains no part of the ROM, and it is sent nowhere. Each browser and each device has its own memory; the desktop app has another one.
+- **When it is stored:** about half a second after the program has done the work of your last key or after you changed a card, once a minute while the calculator is shown, at once when the page is hidden, for example in another tab, and before you remove or change the ROM file. If you choose another model or close the page right after a key, this last step can be lost.
+- **One for each ROM:** each ROM has a memory of its own, for example each revision, and its own cards. The name of the file does not matter. `Remove ROM file` and a file that is not valid delete no memory: choose the same ROM again, and it is there.
+- **Where it is:** in the storage of the browser, in the database `hp-48gx` of the address of this model. It contains no part of the ROM, and it is sent nowhere. It takes about 131 KB, and more with cards, by their size: up to 4.3 MB for each ROM. Each browser and each device has its own memory; the desktop app has another one.
 - **What deletes it:** the browser, when you clear the data of the site, when a private window is closed, or by itself, for example when room is short or after a long time without a visit. So keep important programs in another place too.
 - **To clear it yourself,** use the keys of the original, ON-A-F: hold ON, press A and F, let A and F go, and then ON. On the computer keyboard, these are Esc, A, and F. The calculator asks `Try To Recover Memory?`; F, below NO, clears everything.
 - **If it cannot be read:** a damaged memory is replaced by a new, empty one. If the browser gives an error or no answer within 2 seconds, or if a newer version of this model wrote the memory, the calculator starts with an empty memory and stores nothing, so that the old one stays. Choose the file again or load the page again to try it once more.
-- **Without storage:** if the browser refuses to store data, or if the page comes over HTTP and not from `localhost`, the memory lives only while the calculator is shown. No message says so.
+- **Versions of this model:** a memory that a version before 1.4.0 kept goes on, with both slots empty. The other way round, a version before 1.4.0 cannot read a memory with a card: it starts with an empty one and leaves the old one as it is.
+- **Without storage:** if the browser refuses to store data, or if the page comes over HTTP and not from `localhost`, the memory and the cards live only while the calculator is shown. No message says so.
 - **Two pages:** if two pages show the calculator with the same ROM, the one that stores last decides which memory stays.
 
 ### Line about the engine
@@ -106,6 +108,22 @@ While a program runs, the menu has two entries that exchange objects with your d
 - **An older Calcseum** does not know these files: `Load object…` and `Save object…` then do nothing.
 
 The file stays on your device; it is sent nowhere. Load only programs that you trust: one with an error can damage the memory of the calculator, as on the original.
+
+## Memory cards
+
+The HP 48GX has two slots for RAM cards. While a program runs, the menu has the entries of both slots after `Save object…`, and only those that fit: for an empty slot the new cards and `Card from file…`, for a used one `Save card…` and `Remove card`. The rules are those of the [desktop app](https://github.com/dmaginas/Calcseum/blob/main/README.md#memory-cards), and a card file of one works in the other.
+
+- **`Slot 1: New RAM card 32 KB`** and the like put an empty card into the slot. Slot 1 takes 32 KB or 128 KB, slot 2 also 512 KB, 1 MB, 2 MB, and 4 MB. Slot 1 is port 1. A card in slot 2 gives one port for each 128 KB, from port 2 on: a card of 512 KB gives the ports 2 to 5.
+- **`Card from file…`** puts a card with the content of a file into the slot. The file has the bytes of the card, the lower half of each byte first, as the ROM file. Its size must be one that the slot takes; otherwise a message names them. Calcseum passes the file only once; the ROM file stays. If you remove or change the ROM file while the card file is still being read, the card is not inserted, without a message.
+- **`Save card…`** saves the content of the card as `card-1.bin` or `card-2.bin`, after the number of the slot. It works at once, also while the calculator is on.
+- **`Remove card`** takes the card out, without a question. Its content is gone unless you saved it.
+- **Only while off:** a card goes in or out only while the calculator is off, as on the original: press the right shift ↱ and ON first. While it is on, the menu has the same entries, but a message refuses the change. The program finds the card at the next ON.
+- **Kept:** the cards are part of the [kept memory](#kept-memory), also without a further key.
+- **No write protection:** each card is writable.
+- **Revision K** was never sold in an HP 48GX and has known errors with cards. With a card of 4 MB it offers the ports 2 to 32; port 33 gives an error.
+- **An older Calcseum** does not know files for once: `Card from file…` and `Save card…` then do nothing.
+
+The card files stay on your device; they are sent nowhere. Insert only the content of a real card: with any other file of a right size, the calculator can be busy for minutes after ON.
 
 ## Sound
 

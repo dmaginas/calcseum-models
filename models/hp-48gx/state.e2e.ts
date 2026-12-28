@@ -7,7 +7,7 @@ import { hasRom, readRom } from './original-program';
 import { OwnRom } from './own-rom';
 import {
   choose, chooseFile, click, display, expectCount, expectNotice, findCode, findKey, name, open, readPicture, readStates,
-  removeText, type RomFile, setHidden, waitUntilIdle,
+  removeText, type RomFile, setHidden, waitUntilIdle, writeState,
 } from './page';
 import { hashRom, unwrapState } from './state-frame';
 
@@ -337,18 +337,7 @@ test.describe('a stored state that is not usable', () => {
 
       const [[key, state]] = [...await readStates(page)] as [[string, Uint8Array]];
       const spoilt = spoil(state);
-      await findCode(page).evaluate(async ([key, text]) => {
-        const database = await new Promise<IDBDatabase>((resolve) => {
-          const request = indexedDB.open('hp-48gx');
-          request.onsuccess = () => resolve(request.result);
-        });
-        await new Promise<void>((resolve) => {
-          const transaction = database.transaction('states', 'readwrite');
-          transaction.objectStore('states').put(Uint8Array.from(text, (letter) => letter.charCodeAt(0)), key);
-          transaction.oncomplete = () => resolve();
-        });
-        database.close();
-      }, [key, Buffer.from(spoilt).toString('latin1')] as const);
+      await writeState(page, key, spoilt);
 
       await chooseFile(page, counter);
       await expectCount(page, 0);

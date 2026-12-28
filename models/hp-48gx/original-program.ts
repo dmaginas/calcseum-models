@@ -72,6 +72,11 @@ export class OriginalProgram {
     return program;
   }
 
+  /** Drives an emulator that a test restored itself. */
+  static continue(emulator: Hp48gxEmulator): OriginalProgram {
+    return new OriginalProgram(emulator);
+  }
+
   /** Goes on in the kept state in a new emulator, as after a return to the calculator. */
   closeAndOpen(): OriginalProgram {
     const emulator = Hp48gxEmulator.restore(readRom(), { version: stateVersion, content: this.emulator.save() });

@@ -139,6 +139,32 @@ export class OwnRom {
     return rom.add(OwnRom.sleep).goto(sleep).at(OwnRom.interrupt).add(OwnRom.returnFromInterrupt);
   }
 
+  /**
+   * A program for the cards that is switched off as soon as it has set up all devices: port 1 at C0000, port 2 at 40000,
+   * and the bank switcher at 7F000, with the card detection on. While ON is down, it counts in the first 5 nibbles of
+   * port 1 and of bank 3 of port 2. Then it is off again.
+   */
+  static createCardCounter(): OwnRom {
+    const port1 = 0xc0000;
+    const port2 = 0x40000;
+    const bankSwitcher = 0x7f000;
+    const cardDetect = 0x0010e;
+    const rom = OwnRom.createWithDisplay();
+    for (const value of [0xff000, bankSwitcher, 0xc0000, port1, 0xc0000, port2]) {
+      rom.loadC(value, 5).add(OwnRom.configure);
+    }
+
+    // RUN of TIMER2, and ECDT.
+    rom.store(0x0012f, 1).store(cardDetect, 8).loadC(0, 3).add(OwnRom.setOutput, OwnRom.maskKeys);
+    const sleep = rom.here;
+    // C=DAT0 A, C=C+1 A, DAT0=C A.
+    const count = ['146', 'E6', OwnRom.writeAddressField];
+    return rom.add(OwnRom.sleep).goto(sleep)
+      // ECDT without SMP; A=DAT0 with one nibble selects the bank.
+      .at(OwnRom.interrupt).store(cardDetect, 8).pointTo(port1).add(...count)
+      .pointTo(bankSwitcher + 0x40 + 2 * 3).add('15A0').pointTo(port2).add(...count).add(OwnRom.returnFromInterrupt);
+  }
+
   /** A program that never sleeps, so it never waits for a key. */
   static createBusy(): OwnRom {
     const rom = OwnRom.createWithDisplay();
@@ -244,6 +270,18 @@ export class OwnRom {
 
     return rom;
   }
+}
+
+/** The content of a card that looks random, but is the same for the same seed. */
+export function createCardContent(size: number, seed: number): Uint8Array<ArrayBuffer> {
+  const content = new Uint8Array(size);
+  let random = seed;
+  for (let i = 0; i < size; i++) {
+    random = (Math.imul(random, 1_103_515_245) + 12_345) >>> 0;
+    content[i] = random >>> 24;
+  }
+
+  return content;
 }
 
 function createKeyViewer(): OwnRom {

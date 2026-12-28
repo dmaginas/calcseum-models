@@ -8,7 +8,8 @@ import { hasRom, OriginalProgram, readRom } from './original-program';
 import { OwnRom } from './own-rom';
 import {
   choose, chooseFile, chooseText, click, display, expectCount, expectMenu, expectMessage, expectNotice, findCode, findKey,
-  loadText, message, model, noFileLine, open, readStates, removeText, type RomFile, saveText, setHidden, waitUntilIdle,
+  loadText, message, model, noFileLine, open, programTextsWithEmptySlots, readStates, removeText, type RomFile,
+  saveText, setHidden, waitUntilIdle,
 } from './page';
 import { hashRom, unwrapState } from './state-frame';
 
@@ -107,7 +108,7 @@ test('the entries are there while a program runs', async ({ page }) => {
   await open(page);
   await expectMenu(page, noFileLine, chooseText);
   await chooseFile(page, otherRevision);
-  await expectMenu(page, 'Emulator: z.bin, revision Z', chooseText, removeText, loadText, saveText);
+  await expectMenu(page, 'Emulator: z.bin, revision Z', ...programTextsWithEmptySlots);
   await chooseFile(page, { name: 'small.bin', content: new Uint8Array(1000) });
   await expectMenu(page, 'No program: small.bin has 1000 bytes instead of 524288', chooseText, removeText);
   await choose(page, removeText);

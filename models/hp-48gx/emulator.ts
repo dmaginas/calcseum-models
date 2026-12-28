@@ -1,4 +1,5 @@
 import type { BeeperChange } from './beeper';
+import { CardSlots, formatSize, formatSizes } from './card-slots';
 import { ClockSetting, ticksPerSecond, toTicks } from './clock-setting';
 import type { Hp48gxKey } from './key';
 import { KeyQueue } from './key-queue';
@@ -21,7 +22,7 @@ const unitsPerSecondBig = BigInt(unitsPerSecond);
 
 /**
  * The HP 48GX: runs its original program. It reads no clock and no file: the caller gives the time and keeps the state.
- * Hp48gxEmulator.cs of Calcseum is the reference, without cards.
+ * Hp48gxEmulator.cs of Calcseum is the reference.
  */
 export class Hp48gxEmulator {
   readonly #machine: Hp48gxMachine;
@@ -44,8 +45,8 @@ export class Hp48gxEmulator {
   }
 
   /**
-   * Goes on in a state that {@link save} or the C# engine gave. The result is undefined if this engine cannot read it, for
-   * example because there is a memory card in it. A state of version 1, from before the cards, has empty slots.
+   * Goes on in a state that {@link save} or the C# engine gave. The result is undefined if this engine cannot read it. A
+   * state of version 1, from before the cards, has empty slots.
    */
   static restore(rom: Hp48gxRom, { version, content }: StateContent): Hp48gxEmulator | undefined {
     const emulator = new Hp48gxEmulator(rom);
@@ -164,6 +165,77 @@ export class Hp48gxEmulator {
   /** The program sleeps and looks at no key but ON: the calculator is off. */
   get isSwitchedOff(): boolean {
     return this.#machine.isSwitchedOff;
+  }
+
+  /** The sizes in bytes of the cards that the slot 1 or 2 takes, the smallest first (hp48gx-hardware.md, 1.1). */
+  static cardSizes(slot: number): readonly number[] {
+    return CardSlots.sizes(slot);
+  }
+
+  /**
+   * Undefined if a card of this size in bytes can go into slot 1 or 2 now, otherwise the reason, in the order of
+   * {@link insertCard}: the calculator is on, the slot holds a card, or the slot does not take the size, and then the
+   * reason names the allowed sizes. A caller can check a file this way before it reads it.
+   */
+  checkCardSize(slot: number, size: number): string | undefined {
+    const sizes = CardSlots.sizes(slot);
+    if (!this.isSwitchedOff) {
+      return `Switch the HP 48GX off before you insert a card into slot ${slot}.`;
+    }
+
+    if (this.hasCard(slot)) {
+      return `Slot ${slot} already holds a card. Remove it first.`;
+    }
+
+    return sizes.includes(size)
+      ? undefined
+      : `Slot ${slot} takes cards of ${formatSizes(sizes)}, not of ${formatSize(size)}.`;
+  }
+
+  /**
+   * Puts a card into slot 1 or 2. The content is bytes with the lower nibble first, as in a card file, or undefined for a
+   * new card of zeros. The result is undefined, or the reason why nothing changed. The program sees the card when it next
+   * looks (hp48gx-hardware.md, 2.4).
+   * @param size The size of the card in bytes; if there is a content, its length.
+   */
+  insertCard(slot: number, content: Uint8Array | undefined, size: number): string | undefined {
+    const reason = this.checkCardSize(slot, size);
+    if (reason !== undefined) {
+      return reason;
+    }
+
+    if (content && content.length !== size) {
+      throw new RangeError('The content must have the given size.');
+    }
+
+    this.#machine.cards.insert(slot, content ? new Uint8Array(content) : new Uint8Array(size));
+    this.#machine.updateCards();
+    return undefined;
+  }
+
+  /** Takes the card out of slot 1 or 2; its content is gone. The result is undefined, or the reason why nothing changed. */
+  removeCard(slot: number): string | undefined {
+    const isEmpty = !this.hasCard(slot);
+    if (!this.isSwitchedOff) {
+      return `Switch the HP 48GX off before you remove the card from slot ${slot}.`;
+    }
+
+    if (isEmpty) {
+      return `Slot ${slot} holds no card.`;
+    }
+
+    this.#machine.cards.remove(slot);
+    this.#machine.updateCards();
+    return undefined;
+  }
+
+  /** A copy of the card in slot 1 or 2, as bytes with the lower nibble first, or undefined if the slot is empty. */
+  readCard(slot: number): Uint8Array<ArrayBuffer> | undefined {
+    return this.#machine.cards.get(slot)?.slice();
+  }
+
+  hasCard(slot: number): boolean {
+    return this.#machine.cards.get(slot) !== undefined;
   }
 
   /** The program sleeps, and no press or release waits for it: it has done its work. */

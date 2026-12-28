@@ -82,9 +82,11 @@ test('a state that this engine cannot read gives an empty memory and stays', asy
   const before = await keepAfter(storage, 300);
   const romHash = await hashRom(rom);
   const content = before.emulator.save();
-  const withCard = new Uint8Array(content.length + 32_768);
+  // Slot 2 takes no card of 64 KB (hp48gx-hardware.md, 12.6).
+  const cardSize = 65_536;
+  const withCard = new Uint8Array(content.length + cardSize);
   withCard.set(content);
-  new DataView(withCard.buffer).setInt32(content.length - 4, 32_768, true);
+  new DataView(withCard.buffer).setInt32(content.length - 4, cardSize, true);
   for (const unknown of [await wrapState(romHash, content, 3), await wrapState(romHash, withCard), { version: 3 }, null]) {
     storage.states.set(key, unknown);
     const opened = await keepAfter(storage, 100);

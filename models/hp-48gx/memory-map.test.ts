@@ -148,8 +148,7 @@ test('DA19 shows the upper half of the ROM', () => {
 });
 
 /**
- * Sections 1.6, 7, and 12.2: a window without a chip reads as 0. The one of port 2 depends on DA19. The web model has
- * no cards, so both ports are always empty, as in this test of Calcseum.
+ * Sections 1.6, 7, and 12.2: a window without a chip reads as 0. The one of port 2 depends on DA19.
  */
 test('empty windows hide the ROM and read as zero', () => {
   const machine = createMachine((rom) => rom.at(0x7d000).add('1').at(0x7e000).add('2').at(0x7f000).add('3'));

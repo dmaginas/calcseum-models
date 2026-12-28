@@ -1,3 +1,4 @@
+import type { CardSlots } from './card-slots';
 import { MemoryController } from './controller';
 import { packNibbles, unpackNibbles } from './nibbles';
 import type { HardwareRegisters } from './registers';
@@ -8,14 +9,26 @@ const ramSize = 1 << 18;
 const lowerRomHalf = 0x7ffff;
 const pageBits = 12;
 
+/** A bank of port 2 has 128 KB (hp48gx-hardware.md, 1.3). */
+const bankBits = 18;
+
+/** Bit 6 of the address in the latch: port 2 is on. */
+const bankEnable = 0x20;
+
 /**
- * Which device answers at an address: ROM, RAM, hardware registers, or an empty port (hp48gx-hardware.md, section 1).
- * MemoryMap.cs of Calcseum is the reference. Both slots are empty here: the ports read 0, and with DA19 = 1 the ROM
- * answers in the window of port 2 (12.2).
+ * Which device answers at an address: ROM, RAM, hardware registers, a card, or an empty port (hp48gx-hardware.md,
+ * section 1). MemoryMap.cs of Calcseum is the reference.
  */
 export class MemoryMap {
   readonly #rom: Uint8Array;
   readonly #registers: HardwareRegisters;
+  readonly #cards: CardSlots;
+
+  /**
+   * The latch of the bank switcher: bits 6 to 1 of the address of the last data read in its window, so bank 0 to 31 of
+   * port 2 and BEN (hp48gx-hardware.md, 1.3). It is 0 after the start.
+   */
+  latch = 0;
 
   /** The nibbles of the RAM, wherever the program has put it. */
   readonly ram = new Uint8Array(ramSize);
@@ -37,9 +50,10 @@ export class MemoryMap {
   /** The controller that is selected in each page of 1000 nibbles, undefined for the ROM. */
   readonly #pages = new Array<MemoryController | undefined>(0x100000 >> pageBits).fill(undefined);
 
-  constructor(rom: Uint8Array, registers: HardwareRegisters) {
+  constructor(rom: Uint8Array, registers: HardwareRegisters, cards: CardSlots) {
     this.#rom = rom;
     this.#registers = registers;
+    this.#cards = cards;
   }
 
   isRegister(address: number): boolean {
@@ -47,9 +61,17 @@ export class MemoryMap {
   }
 
   /**
-   * Fetches and data reads alike. The latch of the bank switcher, which `MemoryMap.ReadData` of C# sets on a data read
-   * in its window, is left out with the cards; story 10 needs it back, with a `readData` for the reads of the program.
+   * A read of the program through a pointer. In the window of the bank switcher it moves the latch; a fetch of code or of
+   * the display does not.
    */
+  readData(address: number): number {
+    if (this.#pages[address >> pageBits] === this.#bankSwitcherController && !this.isRegister(address)) {
+      this.latch = (address >> 1) & 0x3f;
+    }
+
+    return this.read(address);
+  }
+
   read(address: number): number {
     if (this.#registerController.isSelected(address)) {
       return this.#registers.read(address & 0x3f);
@@ -66,8 +88,12 @@ export class MemoryMap {
       return this.#rom[isUpperRomVisible ? address : address & lowerRomHalf]!;
     }
 
-    // The bank switcher and the empty ports.
-    return 0;
+    if (controller === this.#port1Controller) {
+      return this.#cards.read(1, address);
+    }
+
+    // The bank switcher, and port 2 while it is off, read as 0.
+    return controller === this.#port2Controller && this.#isBankEnabled ? this.#cards.read(2, this.#findInBank(address)) : 0;
   }
 
   write(address: number, nibble: number): void {
@@ -76,8 +102,13 @@ export class MemoryMap {
       return;
     }
 
-    if (this.#pages[address >> pageBits] === this.#ramController) {
+    const controller = this.#pages[address >> pageBits];
+    if (controller === this.#ramController) {
       this.ram[address & (ramSize - 1)] = nibble & 0xf;
+    } else if (controller === this.#port1Controller) {
+      this.#cards.write(1, address, nibble);
+    } else if (controller === this.#port2Controller && !this.#registers.isUpperRomVisible && this.#isBankEnabled) {
+      this.#cards.write(2, this.#findInBank(address), nibble);
     }
   }
 
@@ -120,6 +151,15 @@ export class MemoryMap {
 
     unpackNibbles(reader.bytes(ramSize / 2), this.ram);
     this.#selectPages();
+  }
+
+  get #isBankEnabled(): boolean {
+    return (this.latch & bankEnable) !== 0;
+  }
+
+  /** The nibble of the card in slot 2 that the address means in the bank of the latch. */
+  #findInBank(address: number): number {
+    return ((this.latch & 0x1f) << bankBits) | (address & ((1 << bankBits) - 1));
   }
 
   #findUnconfigured(): MemoryController | undefined {
