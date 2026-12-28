@@ -68,6 +68,19 @@ export async function readPicture(page: Page): Promise<PictureLike & { darkCount
   };
 }
 
+/** Waits until the display stays the same while the program is not busy. */
+export async function waitUntilIdle(page: Page): Promise<void> {
+  let before = '';
+  let calm = 0;
+  while (calm < 5) {
+    await page.waitForTimeout(100);
+    const pixels = (await display(page).getAttribute('data-pixels')) ?? '';
+    const isBusy = (Number(await display(page).getAttribute('data-annunciators')) & 16) !== 0;
+    calm = pixels === before && !isBusy ? calm + 1 : 0;
+    before = pixels;
+  }
+}
+
 export async function click(page: Page, ...keys: Hp48gxKey[]): Promise<void> {
   for (const key of keys) {
     await findKey(page, key).click();
@@ -106,6 +119,39 @@ export const setHidden = (page: Page, hidden: boolean): Promise<void> =>
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
     document.dispatchEvent(new Event('visibilitychange'));
   }, hidden);
+
+/**
+ * The states that the browser keeps for the HP 48GX, by the hash of their ROM. state-store.ts describes the storage,
+ * which belongs to the page of the model.
+ */
+export async function readStates(page: Page): Promise<Map<string, Uint8Array>> {
+  const entries = await findCode(page).evaluate(async () => {
+    // Opening a database that is missing would create it without its store.
+    if (!(await indexedDB.databases()).some(({ name }) => name === 'hp-48gx')) {
+      return [];
+    }
+
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('hp-48gx');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const store = database.transaction('states').objectStore('states');
+      const read = <T>(request: IDBRequest<T>) =>
+        new Promise<T>((resolve, reject) => {
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+      const [keys, states] = await Promise.all([read(store.getAllKeys()), read(store.getAll())]);
+      return keys.map((key, i) =>
+        [String(key), Array.from(states[i] as Uint8Array, (value) => String.fromCharCode(value)).join('')] as const);
+    } finally {
+      database.close();
+    }
+  });
+  return new Map(entries.map(([key, text]) => [key, new Uint8Array(Buffer.from(text, 'latin1'))]));
+}
 
 /** The place in the window for a place in the drawing. */
 export async function locate(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {

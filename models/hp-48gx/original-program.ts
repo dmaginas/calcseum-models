@@ -4,11 +4,11 @@ import { calcseum } from '../../tests/calcseum';
 import { DisplayReader, type DisplayText, Screen } from './display-reader';
 import { Hp48gxAnnunciators, Hp48gxEmulator, type Hp48gxKey, hp48gxKeys, type Hp48gxPicture, type Hp48gxRom, parseRomFile } from './emulator';
 import { parseKeys } from './shared-cases';
+import { stateVersion } from './state-frame';
 
 /**
  * The emulator with the ROM file that a person has put into the folder `roms` of Calcseum, where Git ignores it.
- * Without the file, as on GitHub, the tests that need it are skipped. A port of OriginalProgram.cs of Calcseum; the
- * engine keeps no state, so there is no CloseAndOpen, and each test starts the program anew.
+ * Without the file, as on GitHub, the tests that need it are skipped. A port of OriginalProgram.cs of Calcseum.
  */
 export const romName = 'gxrom-k';
 export const romPath = join(calcseum, 'roms', romName);
@@ -70,6 +70,16 @@ export class OriginalProgram {
     program.answerNo();
     program.press('ON');
     return program;
+  }
+
+  /** Goes on in the kept state in a new emulator, as after a return to the calculator. */
+  closeAndOpen(): OriginalProgram {
+    const emulator = Hp48gxEmulator.restore(readRom(), { version: stateVersion, content: this.emulator.save() });
+    if (!emulator) {
+      throw new Error('The state is not usable.');
+    }
+
+    return new OriginalProgram(emulator);
   }
 
   get isBusy(): boolean {

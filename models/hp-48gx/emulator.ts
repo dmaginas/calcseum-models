@@ -5,6 +5,9 @@ import { Hp48gxMachine, unitsPerSecond } from './machine';
 import type { Hp48gxPicture } from './picture';
 import { readPicture } from './picture-reader';
 import type { Hp48gxRom } from './rom-file';
+import type { StateContent } from './state-frame';
+import { StateError, StateReader } from './state-reader';
+import { StateWriter } from './state-writer';
 
 export { Hp48gxAnnunciators, Hp48gxPicture } from './picture';
 export { hp48gxKeys, type Hp48gxKey } from './key';
@@ -13,8 +16,8 @@ export { Hp48gxRom, parseRomFile, type RomFileResult } from './rom-file';
 const unitsPerSecondBig = BigInt(unitsPerSecond);
 
 /**
- * The HP 48GX: runs its original program. It reads no clock and no file: the caller gives the time. Hp48gxEmulator.cs
- * of Calcseum is the reference, without cards, sound, objects, and kept state.
+ * The HP 48GX: runs its original program. It reads no clock and no file: the caller gives the time and keeps the state.
+ * Hp48gxEmulator.cs of Calcseum is the reference, without cards, sound, and objects.
  */
 export class Hp48gxEmulator {
   readonly #machine: Hp48gxMachine;
@@ -35,6 +38,41 @@ export class Hp48gxEmulator {
     this.#machine = new Hp48gxMachine(rom);
     this.#keys = new KeyQueue(this.#machine);
     this.#clock = new ClockSetting(this.#machine);
+  }
+
+  /**
+   * Goes on in a state that {@link save} or the C# engine gave. The result is undefined if this engine cannot read it, for
+   * example because there is a memory card in it. A state of version 1, from before the cards, has empty slots.
+   */
+  static restore(rom: Hp48gxRom, { version, content }: StateContent): Hp48gxEmulator | undefined {
+    const emulator = new Hp48gxEmulator(rom);
+    const reader = new StateReader(content);
+    try {
+      emulator.#load(reader, version >= 2);
+    } catch (error) {
+      if (error instanceof StateError) {
+        return undefined;
+      }
+
+      throw error;
+    }
+
+    return reader.isAtEnd ? emulator : undefined;
+  }
+
+  /**
+   * The whole state as bytes, without the ROM and without held keys: the content that `state-frame.ts` surrounds with the
+   * version and the hashes (hp48gx-hardware.md, 12.4).
+   */
+  save(): Uint8Array<ArrayBuffer> {
+    const writer = new StateWriter();
+    const machine = this.#machine;
+    machine.save(writer);
+    this.#clock.save(writer);
+    writer.int64(this.#targetTime - machine.time);
+    writer.int64(this.#remainder);
+    machine.saveCards(writer);
+    return writer.toBytes();
   }
 
   /** The key goes down. Presses and releases take effect in their order, as fast as the program can follow. */
@@ -82,6 +120,11 @@ export class Hp48gxEmulator {
     return this.#machine.isSwitchedOff;
   }
 
+  /** The program sleeps, and no press or release waits for it: it has done its work. */
+  get isIdle(): boolean {
+    return this.#machine.processor.isAsleep && !this.#keys.isWaiting;
+  }
+
   /** Sets the clock of the calculator to the local time of this date, as soon as its program sleeps. */
   setClock(local: Date): void {
     this.#clock.set(local);
@@ -100,5 +143,19 @@ export class Hp48gxEmulator {
   /** The time since the start in units of the machine, for the tests. It is exact for about 45 hours. */
   get elapsedUnits(): number {
     return this.#movedSeconds * unitsPerSecond + this.#machine.time;
+  }
+
+  #load(reader: StateReader, hasCards: boolean): void {
+    const machine = this.#machine;
+    machine.load(reader);
+    this.#clock.load(reader);
+    this.#targetTime = Number(reader.int64());
+    this.#remainder = reader.int64();
+    if (hasCards) {
+      machine.loadCards(reader);
+    }
+
+    // If a key was down, the program has to see that it is not any more, before the next one goes down.
+    this.#keys.waitAfterRelease();
   }
 }

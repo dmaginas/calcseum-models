@@ -1,6 +1,6 @@
 import { mount } from 'svelte';
 import { connect, type MenuEntry } from '../../shared/calcseum.js';
-import { parseRomFile, type RomFileResult } from './emulator';
+import { type Hp48gxRom, parseRomFile, type RomFileResult } from './emulator';
 import Hp48gx from './Hp48gx.svelte';
 
 /** The HP 48GX from 1993. It runs only the original program, from a ROM file that the user chooses. */
@@ -12,10 +12,17 @@ const removeEntry = { id: 'remove-rom', text: 'Remove ROM file' };
 const noFile = 'No program: no ROM file chosen';
 
 const getContent = (engineLine: string, menu: MenuEntry[] = [chooseEntry]) =>
-  ({ author: 'Dimos Maginas', version: '1.0.0', engineLine, menu });
+  ({ author: 'Dimos Maginas', version: '1.1.0', engineLine, menu });
 
-/** Counts what the user chose, so that a file that is read slowly does not replace a later choice. */
+/** Counts what the user chose, so that a file that is read or opened slowly does not replace a later choice. */
 let choices = 0;
+
+/** Runs this ROM, or none. The result is false if the user chose something else meanwhile. */
+async function run(rom: Hp48gxRom | undefined, choice: number): Promise<boolean> {
+  const isWanted = () => choice === choices;
+  await calculator.start(rom, isWanted);
+  return isWanted();
+}
 
 const update = connect(getContent(noFile), {
   pressKey: calculator.pressComputerKey,
@@ -24,12 +31,11 @@ const update = connect(getContent(noFile), {
   async receiveFile(_, file) {
     const choice = ++choices;
     const { rom, problem } = await readRomFile(file);
-    if (choice !== choices) {
+    if (choice !== choices || !(await run(rom, choice))) {
       return;
     }
 
     // Calcseum keeps a file that is not valid too, so the reason is there again at the next visit, until its removal.
-    calculator.start(rom);
     update(
       getContent(
         rom ? `Emulator: ${file.name}, revision ${rom.revision}` : `No program: ${problem}`,
@@ -37,12 +43,13 @@ const update = connect(getContent(noFile), {
       ),
     );
   },
-  choose(id) {
+  async choose(id) {
     if (id === removeEntry.id) {
-      choices++;
-      calculator.start();
-      update.forgetFile();
-      update(getContent(noFile));
+      const choice = ++choices;
+      update.forgetFile(); // At once, so that it does not reach a file that the user chooses meanwhile.
+      if (await run(undefined, choice)) {
+        update(getContent(noFile));
+      }
     }
   },
 });

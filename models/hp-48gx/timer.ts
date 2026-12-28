@@ -1,3 +1,6 @@
+import type { StateReader } from './state-reader';
+import type { StateWriter } from './state-writer';
+
 const request = 8;
 const wake = 4;
 const interrupt = 2;
@@ -54,6 +57,18 @@ export class HardwareTimer {
   countDown(steps: number): void {
     const range = this.#range;
     this.value = (((this.value - steps) % range) + range) % range;
+  }
+
+  save(writer: StateWriter): void {
+    writer.uint32(this.value);
+    writer.int32(this.#control);
+    writer.boolean(this.#isWakeServed);
+  }
+
+  load(reader: StateReader): void {
+    this.value = reader.uint32();
+    this.#control = reader.int32();
+    this.#isWakeServed = reader.boolean();
   }
 
   /** The processor wakes up now. */

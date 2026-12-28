@@ -7,7 +7,7 @@ import { Screen } from './display-reader';
 import { OwnRom } from './own-rom';
 import {
   choose, chooseFile, chooseText, click, display, expectMenu, expectNotice, expectReady, findCode, findKey, noFileLine,
-  open, readPicture, removeText, type RomFile, setHidden,
+  open, readPicture, readStates, removeText, type RomFile, setHidden, waitUntilIdle,
 } from './page';
 
 /**
@@ -130,12 +130,12 @@ test('while the page is hidden, the emulator stands still', async ({ page }) => 
   await expectKeyViewer(page);
 });
 
-/** INV-6 */
-test('the file is sent nowhere and stored nowhere', async ({ page }) => {
+/** INV-1, INV-6 */
+test('the file is sent nowhere, and the model stores only the state, without a part of the file', async ({ page }) => {
   /**
-   * Everything that the page of the model stores. Newer versions of Calcseum keep a copy of the file in their own
-   * storage for the next visit, and check that themselves, so the page of Calcseum does not count here. The model may
-   * have no access to a part.
+   * Everything that the page of the model stores, apart from the database with the state. Newer versions of Calcseum
+   * keep a copy of the file in their own storage for the next visit, and check that themselves, so the page of Calcseum
+   * does not count here. The model may have no access to a part.
    */
   const readStorage = () =>
     findCode(page).evaluate(async () => {
@@ -150,7 +150,7 @@ test('the file is sent nowhere and stored nowhere', async ({ page }) => {
         await read(() => ({ ...localStorage })),
         await read(() => ({ ...sessionStorage })),
         await read(() => document.cookie),
-        await read(async () => (await indexedDB.databases()).map(({ name }) => name)),
+        await read(async () => (await indexedDB.databases()).map(({ name }) => name).filter((name) => name !== 'hp-48gx')),
         await read(() => caches.keys()),
       ];
     });
@@ -171,6 +171,19 @@ test('the file is sent nowhere and stored nowhere', async ({ page }) => {
   await expectNotice(page);
   expect(await readStorage()).toEqual(before);
   expect(requests).toEqual([]);
+
+  // No 64 successive nibbles of the file, apart from parts of only one or two values, such as long zeros.
+  const length = 64;
+  const toDigits = (bytes: Uint8Array) =>
+    Array.from(bytes, (value) => (value & 0xf).toString(16) + (value >> 4).toString(16)).join('');
+  const listParts = (digits: string) =>
+    Array.from({ length: digits.length - length + 1 }, (_, start) => digits.slice(start, start + length))
+      .filter((part) => new Set(part).size > 2);
+  const states = [...(await readStates(page)).values()];
+  expect(states).toHaveLength(1);
+  const parts = new Set(listParts(toDigits(own.content)));
+  expect(parts.size).toBeGreaterThan(100);
+  expect(listParts(toDigits(states[0]!)).filter((part) => parts.has(part))).toEqual([]);
 });
 
 /** REQ-07, REQ-09: only with the original program in Calcseum. */
@@ -180,19 +193,6 @@ test.describe('the original program', () => {
   test.setTimeout(300_000); // The reader learns the fonts in an emulator of its own first.
 
   const readRom = (): RomFile => ({ name: 'gxrom-k', content: new Uint8Array(readFileSync(romPath)) });
-
-  /** Waits until the display stays the same while the program is not busy. */
-  async function waitUntilIdle(page: Page): Promise<void> {
-    let before = '';
-    let calm = 0;
-    while (calm < 5) {
-      await page.waitForTimeout(100);
-      const pixels = (await display(page).getAttribute('data-pixels')) ?? '';
-      const isBusy = (Number(await display(page).getAttribute('data-annunciators')) & 16) !== 0;
-      calm = pixels === before && !isBusy ? calm + 1 : 0;
-      before = pixels;
-    }
-  }
 
   test('a changed byte is found', async ({ page }) => {
     const { content } = readRom();

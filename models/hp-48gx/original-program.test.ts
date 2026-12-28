@@ -7,7 +7,7 @@ import { type CaseStep, caseFields, expectsSomething, parseKeys, type SharedCase
 
 /**
  * The emulator with the original program, see original-program.ts. A port of OriginalProgramTests.cs of Calcseum, and
- * of the tests of ClockTests.cs and KeptProgramTests.cs there that need neither a kept state nor a second emulator.
+ * of tests of ClockTests.cs and KeptProgramTests.cs there.
  * The numbers of the requirements are those of the epic of the HP 48GX in Calcseum; "section" means hp48gx-hardware.md
  * there, the pages are those of the guides in hp48gx-behaviour.md.
  */
@@ -219,17 +219,17 @@ describe.skipIf(!hasRom)('the original program, only with roms/gxrom-k in Calcse
 
   /**
    * REQ-11: section 12.3: after the first change, the original program sleeps with an interrupt in service while it is
-   * off. A second change must still reach it, so that it reports its alarm (ClockTests.cs). The C# test opens the kept
-   * state in a new emulator before the second change; the engine here keeps no state, so the same emulator gets it.
+   * off. A second change must still reach it, so that it reports its alarm (ClockTests.cs).
    */
   test.each([10, -3600])('a second change reaches the switched-off program, %i s before the alarm', (secondsToAlarm) => {
     const noon = new Date(2026, 11, 28, 12, 0, 0);
-    const program = OriginalProgram.startWithEmptyStack(noon);
+    let program = OriginalProgram.startWithEmptyStack(noon);
     program.press('14.3 SPC α α S T O A L A R M ENTER RS(ON)');
     const alarm = noon.getTime() + 2.5 * 60 * minute;
 
     program.emulator.setClock(new Date(noon.getTime() + 60 * minute));
     program.advance(5 * second);
+    program = program.closeAndOpen();
     program.emulator.setClock(new Date(alarm - secondsToAlarm * second));
 
     program.advance((Math.max(secondsToAlarm, 0) + 1) * second);
@@ -238,6 +238,58 @@ describe.skipIf(!hasRom)('the original program, only with roms/gxrom-k in Calcse
     program.advance(30 * second);
     program.press('ON');
     expect(program.look().isLight).toBe(false);
+  }, long);
+
+  /**
+   * REQ-11, REQ-13: section 6.1. The program does not ask for the memory, the stack is there, and the calculator is on or
+   * off as before. That it stays on is an own choice (section 12.3, automatic switch-off); KeptProgramTests.cs.
+   */
+  test.each([
+    [2, true], [2, false], [-365, true], [-365, false],
+  ])('a state that is opened %i days later has the new time and the old stack (on: %s)', (days, isOn) => {
+    const before = OriginalProgram.startWithEmptyStack(monday);
+    before.press('7 ENTER 8 ENTER');
+    if (!isOn) {
+      before.press('RS(ON)');
+    }
+
+    const program = before.closeAndOpen();
+    const time = new Date(2026, 11, 28 + days, 17, 0, 0);
+    program.emulator.setClock(time);
+
+    program.advance(5 * second);
+    expect(isDark(program)).toBe(!isOn);
+    if (!isOn) {
+      program.press('ON');
+    }
+
+    assertStack(program, '4:', '3:', '2: 7', '1: 8');
+    assertClock(program, time, 0);
+  }, long);
+
+  /** REQ-13: section 6.1 allows the setting of the clock only while the processor sleeps; KeptProgramTests.cs. */
+  test('a calculation goes on in the kept state and ends before the clock is set', () => {
+    const before = OriginalProgram.startWithEmptyStack(monday);
+    before.press('LS(−) 0 SPC 1 SPC 2000 SPC α α F O R SPC I SPC I SPC α + SPC α α N E X T ENTER');
+    before.emulator.press('Eval');
+    before.advance(50);
+    before.emulator.release('Eval');
+    before.advance(1100);
+    expect(before.isBusy).toBe(true);
+
+    const program = before.closeAndOpen();
+    const time = new Date(2026, 11, 30, 14, 0, 0);
+    program.emulator.setClock(time);
+    program.advance(2 * second);
+    expect(program.isBusy).toBe(true);
+    program.emulator.addTime(60 * minute);
+    program.advance(second);
+    expect(program.isBusy).toBe(true);
+    program.waitUntilIdle();
+
+    // The sum of 1 to 2000 is 2000 × 2001 / 2.
+    assertStack(program, '1: 2001000');
+    assertClock(program, time, 60 * minute);
   }, long);
 
   /**

@@ -1,4 +1,5 @@
 import { addToChecksum } from './checksum';
+import { unpackNibbles } from './nibbles';
 
 /** The original program: 2^20 nibbles, the lower nibble of each byte of the file first. */
 export class Hp48gxRom {
@@ -40,10 +41,7 @@ export function parseRomFile(bytes: Uint8Array, name = 'the file'): RomFileResul
   }
 
   const nibbles = new Uint8Array(Hp48gxRom.size);
-  for (let i = 0; i < bytes.length; i++) {
-    nibbles[2 * i] = bytes[i]! & 0xf;
-    nibbles[2 * i + 1] = bytes[i]! >> 4;
-  }
+  unpackNibbles(bytes, nibbles);
 
   const revision = findRevision(nibbles);
   if (revision === undefined) {

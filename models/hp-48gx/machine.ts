@@ -1,8 +1,11 @@
 import { type SaturnBus, SaturnLines, SaturnProcessor } from '../../shared/saturn/index.ts';
 import { keyLines, KeyMatrix } from './key-matrix';
 import { MemoryMap } from './memory-map';
+import { loadProcessor, saveProcessor } from './processor-state';
 import { HardwareRegisters } from './registers';
 import type { Hp48gxRom } from './rom-file';
+import { StateError, type StateReader } from './state-reader';
+import type { StateWriter } from './state-writer';
 
 /**
  * The processor makes 7,083,000 quarter cycles a second while the display is on, and 7,868,000 while it is off
@@ -16,6 +19,8 @@ const unitsWithoutDisplay = 7_083;
 /** A read of the first nibble of TIMER2 takes more quarter cycles (hp48gx-processor.md, Memory on the GX). */
 const slowOffset = 0x38;
 const slowReadTime = 5;
+
+const slotCount = 2;
 
 const stepsPerSecond = HardwareRegisters.stepsPerSecond;
 
@@ -34,6 +39,13 @@ export class Hp48gxMachine implements SaturnBus {
 
   /** The part of the next step of the timers that has passed, in 1/8192 of a unit. */
   #partOfStep = 0;
+
+  /**
+   * The latch of the bank switcher and the card bits that the detection saw last, as they were in the state that was
+   * loaded. The program that runs does not change them here yet, unlike in the C# engine; that comes with the cards.
+   */
+  #latch = 0;
+  #seenCards = 0;
 
   #hasMovedData = false;
 
@@ -144,6 +156,40 @@ export class Hp48gxMachine implements SaturnBus {
 
   isRegisterMemory(address: number): boolean {
     return this.#memory.isRegister(address);
+  }
+
+  save(writer: StateWriter): void {
+    saveProcessor(this.processor, writer);
+    this.registers.save(writer);
+    this.#memory.save(writer);
+    writer.int64(this.#partOfStep);
+  }
+
+  load(reader: StateReader): void {
+    loadProcessor(this.processor, reader);
+    this.registers.load(reader);
+    this.#memory.load(reader);
+    this.#partOfStep = Number(reader.int64());
+  }
+
+  /** The part of the state that came with the cards (hp48gx-hardware.md, 12.4), with both slots empty. */
+  saveCards(writer: StateWriter): void {
+    writer.byte(this.#latch);
+    writer.byte(this.#seenCards);
+    for (let slot = 0; slot < slotCount; slot++) {
+      writer.int32(0);
+    }
+  }
+
+  /** This engine has no cards yet, so it cannot read a state with one. */
+  loadCards(reader: StateReader): void {
+    this.#latch = reader.byte() & 0x3f;
+    this.#seenCards = reader.byte() & 0xf;
+    for (let slot = 0; slot < slotCount; slot++) {
+      if (reader.int32() !== 0) {
+        throw new StateError('The state has a memory card.');
+      }
+    }
   }
 
   #unitsToNextStep(): number {

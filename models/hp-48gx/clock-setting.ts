@@ -1,6 +1,8 @@
 import { findChecksum, readNumber, writeNumber } from './checksum';
 import type { Hp48gxMachine } from './machine';
 import { HardwareRegisters } from './registers';
+import type { StateReader } from './state-reader';
+import type { StateWriter } from './state-writer';
 
 // Places in the RAM: the time of the next event of TIMER2, its CRC, and the time of the automatic switch-off.
 const eventPlace = 0x58;
@@ -94,6 +96,19 @@ export class ClockSetting {
 
     this.#isNewTime = false;
     this.#steps = 0;
+  }
+
+  /** Keeps a change that still waits. */
+  save(writer: StateWriter): void {
+    writer.boolean(this.#isNewTime);
+    writer.int64(this.#steps);
+    writer.int64(this.#remainder);
+  }
+
+  load(reader: StateReader): void {
+    this.#isNewTime = reader.boolean();
+    this.#steps = Number(reader.int64());
+    this.#remainder = reader.int64();
   }
 
   #addTicks(ticks: bigint): void {

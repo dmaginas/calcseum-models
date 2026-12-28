@@ -24,6 +24,9 @@ export class OwnRom {
   /** The nibbles of one row of the picture. */
   static readonly row = 34;
 
+  /** Where {@link OwnRom.createTimerCounter} counts in the RAM. */
+  static readonly counterPlace = 0x100;
+
   static readonly reset = '80A';
   static readonly configure = '805';
   static readonly sleep = '807';
@@ -45,6 +48,37 @@ export class OwnRom {
    */
   static create(): Uint8Array {
     return createKeyViewer().toFile();
+  }
+
+  /**
+   * A program that sleeps and counts its key interrupts in the RAM, except those of ON. The first row of the picture
+   * shows the number: the pixel x is its bit x. The devices are set up only at the start, so a kept state goes on.
+   */
+  static createPressCounter(): OwnRom {
+    const rom = OwnRom.createWithDisplay().loadC(0x1ff, 3).add(OwnRom.setOutput);
+    const sleep = rom.here;
+    return rom.add(OwnRom.sleep).goto(sleep)
+      // C=DAT0 A, C=C+1 A, DAT0=C A.
+      .at(OwnRom.interrupt).pointTo(OwnRom.ram).add('146', 'E6', OwnRom.writeAddressField, OwnRom.returnFromInterrupt);
+  }
+
+  /**
+   * A program that counts in the RAM, works for a while, and sleeps until TIMER1 wakes it and interrupts, again and
+   * again, as CreateCounter in StateTests.cs of Calcseum.
+   */
+  static createTimerCounter(): OwnRom {
+    const rom = OwnRom.createWithDisplay().store(0x0012f, 1);
+    const round = rom.here;
+    // C=DAT0 A, C=C+1 A, DAT0=C A; then C counts down.
+    rom.pointTo(OwnRom.ram + OwnRom.counterPlace).add('146', 'E6', OwnRom.writeAddressField).loadC(5000, 5);
+    const wait = rom.here;
+    return rom
+      // C=C-1 A, and GONC back.
+      .add('CE').gotoIf('5', wait)
+      // One step of TIMER1, WKE, and INT.
+      .store(0x00137, 0).store(0x0012e, 6).add(OwnRom.sleep)
+      .goto(round)
+      .at(OwnRom.interrupt).store(0x0012e, 0).add(OwnRom.returnFromInterrupt);
   }
 
   /**
@@ -125,8 +159,8 @@ export class OwnRom {
     return bytes;
   }
 
-  toRom(): Hp48gxRom {
-    const { rom } = parseRomFile(this.toFile());
+  toRom(revision?: string): Hp48gxRom {
+    const { rom } = parseRomFile(this.toFile(revision));
     if (rom === undefined) {
       throw new Error('The file is not valid.');
     }

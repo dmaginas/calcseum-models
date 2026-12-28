@@ -1,22 +1,28 @@
 <!--
   @component The HP 48GX: passes the keys to the emulator and shows its picture. It gives the emulator the time of the
-  device in each frame. Without a valid ROM file, nothing runs, and the display says so. The drawing is that of the
-  desktop plugin (hp48gx-look.md).
+  device in each frame, and lets the browser keep its state. Without a valid ROM file, nothing runs, and the display says
+  so. The drawing is that of the desktop plugin (hp48gx-look.md).
 -->
 <script lang="ts">
-  import { onDestroy } from 'svelte';
   import type { Key } from '../../shared/calcseum.js';
   import { findCalculatorKey } from './computer-keyboard';
   import CalculatorKey from './CalculatorKey.svelte';
   import CaseDrawing from './CaseDrawing.svelte';
   import { drawingSize } from './drawing';
-  import { Hp48gxEmulator, type Hp48gxKey, type Hp48gxPicture, type Hp48gxRom } from './emulator';
+  import type { Hp48gxKey, Hp48gxPicture, Hp48gxRom } from './emulator';
+  import { KeepTimes } from './keep-times';
   import { keyPlaces } from './key-places';
   import LiquidCrystalDisplay from './LiquidCrystalDisplay.svelte';
   import { RealTime } from './real-time';
+  import { type OpenedState, StateStore } from './state-store';
 
-  let emulator: Hp48gxEmulator | undefined;
-  let realTime: RealTime | undefined;
+  const states = new StateStore();
+
+  /** The calculator that runs. */
+  let running: (OpenedState & { realTime: RealTime; keepTimes: KeepTimes }) | undefined;
+
+  /** The storing of the last state of the calculator that ran before. */
+  let closing = Promise.resolve();
 
   /** What the display shows; undefined while there is no program. */
   let picture: Hp48gxPicture | undefined = $state.raw();
@@ -28,18 +34,30 @@
 
   const downKeys = $derived(new Set(held.values()));
 
-  onDestroy(stop);
-
-  /** Starts the program anew with an empty memory, or stops it without a ROM. The clock gets the time of the device. */
-  export function start(rom?: Hp48gxRom): void {
-    stop();
-    if (!rom) {
+  /**
+   * Stores the state of the program that runs, and then goes on in the kept state of this ROM, or shows the notice without
+   * one. The clock gets the time of the device. Meanwhile the display keeps what it shows.
+   * @param isWanted False as soon as the user has chosen something else; then nothing more happens here.
+   */
+  export async function start(rom: Hp48gxRom | undefined, isWanted: () => boolean): Promise<void> {
+    await stop();
+    if (!isWanted()) {
       return;
     }
 
-    emulator = new Hp48gxEmulator(rom);
+    if (!rom) {
+      picture = undefined;
+      return;
+    }
+
+    const opened = await states.open(rom);
+    if (!isWanted()) {
+      return;
+    }
+
+    const { emulator } = opened;
     emulator.setClock(new Date());
-    realTime = new RealTime(emulator, Date.now());
+    running = { ...opened, realTime: new RealTime(emulator, Date.now()), keepTimes: new KeepTimes(performance.now()) };
     picture = emulator.readPicture();
     followVisibility();
   }
@@ -69,23 +87,33 @@
     changeHeld(new Map());
   }
 
-  function stop(): void {
+  /** Stops the program at once. The result comes when its last state is stored, or if that takes too long. */
+  function stop(): Promise<void> {
     cancelAnimationFrame(frame);
+    if (running) {
+      running.realTime.pass(Date.now());
+      closing = running.keep();
+      running = undefined;
+    }
+
     releaseHeldKeys();
-    emulator = undefined;
-    realTime = undefined;
-    picture = undefined;
+    return closing;
   }
 
-  /** While the page is hidden, the emulator stands still; at the return its clock gets the missed time. */
+  /**
+   * While the page is hidden, the emulator stands still; at the return its clock gets the missed time. The state is stored
+   * at once, because a hidden page can end without a further event.
+   */
   function followVisibility(): void {
     cancelAnimationFrame(frame);
-    if (!realTime) {
+    if (!running) {
       return;
     }
 
+    const { realTime } = running;
     if (document.hidden) {
       realTime.hide(Date.now());
+      void running.keep();
     } else {
       realTime.show(Date.now());
       frame = requestAnimationFrame(advance);
@@ -93,12 +121,17 @@
   }
 
   function advance(): void {
-    if (!emulator || !realTime) {
+    if (!running) {
       return;
     }
 
+    const { emulator, realTime, keepTimes } = running;
     realTime.pass(Date.now());
     picture = emulator.readPicture();
+    if (keepTimes.isDue(performance.now(), emulator.isIdle, held.size > 0)) {
+      void running.keep();
+    }
+
     frame = requestAnimationFrame(advance);
   }
 
@@ -124,17 +157,20 @@
     const after = new Set(next.values());
     for (const key of before) {
       if (!after.has(key)) {
-        emulator?.release(key);
+        running?.emulator.release(key);
       }
     }
 
     for (const key of after) {
       if (!before.has(key)) {
-        emulator?.press(key);
+        running?.emulator.press(key);
       }
     }
 
     held = next;
+    if (before.size > 0 || after.size > 0) {
+      running?.keepTimes.noteWork(performance.now());
+    }
   }
 </script>
 

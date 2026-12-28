@@ -1,5 +1,8 @@
 import { MemoryController } from './controller';
+import { packNibbles, unpackNibbles } from './nibbles';
 import type { HardwareRegisters } from './registers';
+import type { StateReader } from './state-reader';
+import type { StateWriter } from './state-writer';
 
 const ramSize = 1 << 18;
 const lowerRomHalf = 0x7ffff;
@@ -99,6 +102,23 @@ export class MemoryMap {
       controller.unconfigure();
     }
 
+    this.#selectPages();
+  }
+
+  save(writer: StateWriter): void {
+    for (const controller of this.#chain) {
+      controller.save(writer);
+    }
+
+    writer.bytes(packNibbles(this.ram));
+  }
+
+  load(reader: StateReader): void {
+    for (const controller of this.#chain) {
+      controller.load(reader);
+    }
+
+    unpackNibbles(reader.bytes(ramSize / 2), this.ram);
     this.#selectPages();
   }
 

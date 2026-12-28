@@ -5,12 +5,14 @@ The HP 48GX from 1993: an emulator that runs the original program from a [ROM fi
 - [Hardware](https://github.com/dmaginas/Calcseum/blob/main/_bmad-output/epic-hp-48gx/hp48gx-hardware.md): the memory map, the registers, the timers, the display, and the keys that the emulator has to reproduce, from public descriptions.
 - [Behaviour](https://github.com/dmaginas/Calcseum/blob/main/_bmad-output/epic-hp-48gx/hp48gx-behaviour.md): the cases from the guides of HP, and how the emulator is checked.
 
-The processor is the Saturn of [shared/saturn](../../shared/saturn). The engine here is a port of `src/Calcseum.Hp48gx` of Calcseum, without memory cards, sound, objects from files, and a memory that is kept between visits. The drawing and the computer keyboard are those of the desktop plugin `src/Calcseum.Hp48gx.Plugin`, after the [look](https://github.com/dmaginas/Calcseum/blob/main/_bmad-output/epic-hp-48gx/hp48gx-look.md): "Calcseum" stands in the place of the logo, and the small picture above 128K RAM is left out. See [Operation](#operation).
+The processor is the Saturn of [shared/saturn](../../shared/saturn). The engine here is a port of `src/Calcseum.Hp48gx` of Calcseum, without memory cards, sound, and objects from files. The drawing and the computer keyboard are those of the desktop plugin `src/Calcseum.Hp48gx.Plugin`, after the [look](https://github.com/dmaginas/Calcseum/blob/main/_bmad-output/epic-hp-48gx/hp48gx-look.md): "Calcseum" stands in the place of the logo, and the small picture above 128K RAM is left out. See [Operation](#operation).
 
 | Path | Content |
 |---|---|
 | `emulator.ts`, `machine.ts`, `memory-map.ts`, `rom-file.ts`, … | The emulator, and the reader of the ROM file. They know nothing of the page and have no clock |
+| `processor-state.ts`, `state-writer.ts`, `state-reader.ts`, `state-frame.ts` | The state of the emulator as bytes, in the form of the desktop app |
 | `real-time.ts` | Gives the emulator the time of the device, frame by frame |
+| `state-store.ts`, `keep-times.ts` | The [kept memory](#kept-memory): the only way to the storage of the browser, and when the page stores |
 | `Hp48gx.svelte` and the other `*.svelte` | The drawing and the operation |
 | `drawing.ts`, `key-places.ts`, `key-labels.ts`, `front-labels.ts`, `label-part.ts` | The measures, the places of the keys, and the labels, with the names of the desktop plugin |
 | `computer-keyboard.ts` | The keys of the computer keyboard |
@@ -48,7 +50,7 @@ All keys also work on the computer keyboard, as in the desktop app. One rule cov
 | Home | α |
 | Esc | ON, CANCEL |
 
-The character counts, not the place of the key, so the keys work on each keyboard layout, and upper and lower case are the same. A computer key holds its key as long as it is down, so Esc and C together are ON-C, which stops the program and clears the stack. A key that the system repeats counts once. With Ctrl, Alt, or the Windows or Command key, nothing happens. Tab presses no key: it moves the focus, so that the menu of Calcseum stays reachable without a mouse. When the page loses the keyboard or the menu of Calcseum opens, all keys go up. Esc closes the menu while it is open, and presses ON only while it is closed.
+The character counts, not the place of the key, so the keys work on each keyboard layout, and upper and lower case are the same. A computer key holds its key as long as it is down, so Esc and C together are ON-C, which stops the program and clears the stack. Esc, A, and F together are ON-A-F, which [clears the memory](#kept-memory). A key that the system repeats counts once. With Ctrl, Alt, or the Windows or Command key, nothing happens. Tab presses no key: it moves the focus, so that the menu of Calcseum stays reachable without a mouse. When the page loses the keyboard or the menu of Calcseum opens, all keys go up. Esc closes the menu while it is open, and presses ON only while it is closed.
 
 An example from the User's Guide: `4.7`, Enter, `2.1`, W shows `25.7872779682`, which is 4.7 to the power of 2.1. W is the key yˣ.
 
@@ -56,14 +58,25 @@ An example from the User's Guide: `4.7`, Enter, `2.1`, W shows `25.7872779682`, 
 
 This repository contains no ROM. If you have the right to use the program of an HP 48GX, choose its file in the menu of Calcseum:
 
-- `Choose ROM file…` opens the file selection. The program of a valid file starts at once, with an empty memory: it asks whether to recover the memory, and NO clears it. Wait two seconds after NO before you go on: the program is still clearing its memory and forgets the keys of this time. With a file that is not valid, the program stops, and the menu names the reason.
-- `Remove ROM file` is in the menu while a file is chosen, valid or not. It forgets the file and stops the program.
+- `Choose ROM file…` opens the file selection. The program of a valid file starts at once and goes on in its [kept memory](#kept-memory). The first time, its memory is empty: it asks whether to recover the memory, and NO clears it. Wait two seconds after NO before you go on: the program is still clearing its memory and forgets the keys of this time. With a file that is not valid, the program stops, and the menu names the reason.
+- `Remove ROM file` is in the menu while a file is chosen, valid or not. It forgets the file and stops the program, but the memory of the calculator stays.
 
 The file has 524,288 bytes, two nibbles in each, the lower one first: the form of a file that is read out of a calculator. It must contain the text of a version, for example `Version HP48-K`, and both checksums must be right. The name of the file does not matter. The tests use revision K.
 
-The memory lives only while the page is open: when you return from another model, or reload the page, the program starts again with an empty memory.
+The browser reads the file on your device; it is sent nowhere. Calcseum keeps a copy in the browser on your device for your next visit, also of a file that is not valid, but not of one that the browser cannot read. `Remove ROM file` deletes this copy, but not the kept memory. A private window forgets it when it is closed, and the browser deletes it when you clear the data of the site; then choose the file again.
 
-The browser reads the file on your device; it is sent nowhere. Calcseum keeps a copy in the browser on your device for your next visit, also of a file that is not valid, but not of one that the browser cannot read. `Remove ROM file` deletes this copy. A private window forgets it when it is closed, and the browser deletes it when you clear the data of the site; then choose the file again.
+### Kept memory
+
+The browser keeps the memory of the calculator on your device: programs, variables, the stack, and the settings. When you return from another model, load the page again, or come back another day, the calculator goes on where it was, without a question, and its clock gets the date and time of the device. If it was off, it stays off until you press ON.
+
+- **When it is stored:** about half a second after the program has done the work of your last key, once a minute while the calculator is shown, at once when the page is hidden, for example in another tab, and before you remove or change the ROM file. If you choose another model or close the page right after a key, this last step can be lost.
+- **One for each ROM:** each ROM has a memory of its own, for example each revision. The name of the file does not matter. `Remove ROM file` and a file that is not valid delete no memory: choose the same ROM again, and it is there.
+- **Where it is:** in the storage of the browser, in the database `hp-48gx` of the address of this model. It contains no part of the ROM, and it is sent nowhere. Each browser and each device has its own memory; the desktop app has another one.
+- **What deletes it:** the browser, when you clear the data of the site, when a private window is closed, or by itself, for example when room is short or after a long time without a visit. So keep important programs in another place too.
+- **To clear it yourself,** use the keys of the original, ON-A-F: hold ON, press A and F, let A and F go, and then ON. On the computer keyboard, these are Esc, A, and F. The calculator asks `Try To Recover Memory?`; F, below NO, clears everything.
+- **If it cannot be read:** a damaged memory is replaced by a new, empty one. If the browser gives an error or no answer within 2 seconds, or if a newer version of this model wrote the memory, the calculator starts with an empty memory and stores nothing, so that the old one stays. Choose the file again or load the page again to try it once more.
+- **Without storage:** if the browser refuses to store data, or if the page comes over HTTP and not from `localhost`, the memory lives only while the calculator is shown. No message says so.
+- **Two pages:** if two pages show the calculator with the same ROM, the one that stores last decides which memory stays.
 
 ### Line about the engine
 

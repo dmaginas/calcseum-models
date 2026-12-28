@@ -1,3 +1,6 @@
+import type { StateReader } from './state-reader';
+import type { StateWriter } from './state-writer';
+
 /** The bits of the size and of the address that count. */
 const valueMask = 0xff000;
 
@@ -49,6 +52,20 @@ export class MemoryController {
   unconfigure(): void {
     this.isConfigured = false;
     this.#hasSize = this.#fixedMask !== undefined;
+  }
+
+  save(writer: StateWriter): void {
+    writer.int32(this.#mask);
+    writer.int32(this.#base);
+    writer.boolean(this.#hasSize);
+    writer.boolean(this.isConfigured);
+  }
+
+  load(reader: StateReader): void {
+    this.#mask = reader.int32();
+    this.#base = reader.int32();
+    this.#hasSize = reader.boolean();
+    this.isConfigured = reader.boolean();
   }
 
   isSelected(address: number): boolean {

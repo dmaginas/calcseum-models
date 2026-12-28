@@ -43,6 +43,11 @@ export class KeyQueue {
     this.#machine = machine;
   }
 
+  /** A press or a release still has to take effect, or the program has not seen the last press yet. */
+  get isWaiting(): boolean {
+    return this.#changes.length > 0 || this.#unservedKey !== undefined;
+  }
+
   press(key: Hp48gxKey): void {
     if (!this.#heldKeys.has(key)) {
       this.#heldKeys.add(key);

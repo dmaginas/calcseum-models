@@ -1,4 +1,6 @@
 import { addToChecksum } from './checksum';
+import type { StateReader } from './state-reader';
+import type { StateWriter } from './state-writer';
 import { HardwareTimer } from './timer';
 
 const bitOffset = 0x00;
@@ -235,6 +237,22 @@ export class HardwareRegisters {
   finishTransfer(): void {
     this.#timer1.finishTransfer();
     this.#timer2.finishTransfer();
+  }
+
+  save(writer: StateWriter): void {
+    writer.bytes(this.#nibbles);
+    writer.int32(this.#crc);
+    writer.int64(this.clock);
+    this.#timer1.save(writer);
+    this.#timer2.save(writer);
+  }
+
+  load(reader: StateReader): void {
+    this.#nibbles.set(reader.bytes(this.#nibbles.length));
+    this.#crc = reader.int32();
+    this.clock = Number(reader.int64());
+    this.#timer1.load(reader);
+    this.#timer2.load(reader);
   }
 
   /** The row that is refreshed, counted down. A row takes two steps of the clock. */

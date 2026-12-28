@@ -5,7 +5,7 @@ import { calcseum } from '../../tests/calcseum';
 import { Screen } from './display-reader';
 import type { Hp48gxKey } from './key';
 import { OwnRom } from './own-rom';
-import { chooseFile, display, findCode, findKey, model, open, readPicture } from './page';
+import { chooseFile, display, findCode, findKey, model, open, readPicture, waitUntilIdle } from './page';
 
 /**
  * REQ-16: the computer keyboard, hp48gx-behaviour.md, section 6 (our own choice), as KeyboardTests.cs of the plugin.
@@ -245,19 +245,6 @@ test.describe('the original program', () => {
   const romPath = join(calcseum, 'roms/gxrom-k');
   test.skip(!existsSync(romPath), 'roms/gxrom-k is not in the folder of Calcseum');
   test.setTimeout(300_000); // The reader learns the fonts in an emulator of its own first.
-
-  /** Waits until the display stays the same while the program is not busy. */
-  async function waitUntilIdle(page: Page): Promise<void> {
-    let before = '';
-    let calm = 0;
-    while (calm < 5) {
-      await page.waitForTimeout(100);
-      const pixels = (await display(page).getAttribute('data-pixels')) ?? '';
-      const isBusy = (Number(await display(page).getAttribute('data-annunciators')) & 16) !== 0;
-      calm = pixels === before && !isBusy ? calm + 1 : 0;
-      before = pixels;
-    }
-  }
 
   test('only from the keyboard: 4.7 Enter 2.1 W shows 25.7872779682, and Esc with C clears the stack', async ({ page }) => {
     const { OriginalProgram } = await import('./original-program');
