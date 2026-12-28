@@ -11,27 +11,37 @@ const calculator = mount(Hp48gx, { target: document.body, props: { startsWithSou
 
 const chooseEntry: MenuEntry = { id: 'choose-rom', text: 'Choose ROM file…', file: true };
 const removeEntry: MenuEntry = { id: 'remove-rom', text: 'Remove ROM file' };
+const loadEntry: MenuEntry = { id: 'load-object', text: 'Load object…', file: 'once' };
+const saveEntry: MenuEntry = { id: 'save-object', text: 'Save object…' };
 
 const noFile = 'No program: no ROM file chosen';
 
 let engineLine = noFile;
-let romEntries = [chooseEntry];
+
+/** The entries for the ROM file, and those that only a running program offers. */
+let programEntries = [chooseEntry];
 
 const getContent = () => ({
   author: 'Dimos Maginas',
-  version: '1.2.0',
+  version: '1.3.0',
   engineLine,
-  menu: [...romEntries, { id: 'sound', text: 'Sound', checked: isSoundOn }],
+  menu: [...programEntries, { id: 'sound', text: 'Sound', checked: isSoundOn }],
 });
 
-function showRom(line: string, ...entries: typeof romEntries): void {
+function showProgram(line: string, ...entries: MenuEntry[]): void {
   engineLine = line;
-  romEntries = entries;
+  programEntries = entries;
   update(getContent());
 }
 
-/** Counts what the user chose, so that a file that is read or opened slowly does not replace a later choice. */
+/** Counts what the user chose for the ROM, so that a file that is read or opened slowly does not replace a later choice. */
 let choices = 0;
+
+/** A choice for the ROM ends a load or a save of an object that still waits, before the file of the ROM is read. */
+function countChoice(): number {
+  calculator.cancelExchange();
+  return ++choices;
+}
 
 /** Runs this ROM, or none. The result is false if the user chose something else meanwhile. */
 async function run(rom: Hp48gxRom | undefined, choice: number): Promise<boolean> {
@@ -44,27 +54,35 @@ const update = connect(getContent(), {
   pressKey: calculator.pressComputerKey,
   releaseKey: calculator.releaseComputerKey,
   releaseAll: calculator.releaseHeldKeys,
-  async receiveFile(_, file) {
-    const choice = ++choices;
+  async receiveFile(id, file) {
+    if (id === loadEntry.id) {
+      await calculator.loadObject(file);
+      return;
+    }
+
+    const choice = countChoice();
     const { rom, problem } = await readRomFile(file);
     if (choice !== choices || !(await run(rom, choice))) {
       return;
     }
 
     // Calcseum keeps a file that is not valid too, so the reason is there again at the next visit, until its removal.
-    showRom(
+    showProgram(
       rom ? `Emulator: ${file.name}, revision ${rom.revision}` : `No program: ${problem}`,
       chooseEntry,
       removeEntry,
+      ...(rom ? [loadEntry, saveEntry] : []),
     );
   },
   async choose(id) {
     if (id === removeEntry.id) {
-      const choice = ++choices;
+      const choice = countChoice();
       update.forgetFile(); // At once, so that it does not reach a file that the user chooses meanwhile.
       if (await run(undefined, choice)) {
-        showRom(noFile, chooseEntry);
+        showProgram(noFile, chooseEntry);
       }
+    } else if (id === saveEntry.id) {
+      calculator.saveObject(update.saveFile);
     } else if (id === 'sound') {
       isSoundOn = !isSoundOn;
       storeSoundChoice(isSoundOn);

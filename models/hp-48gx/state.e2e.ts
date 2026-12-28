@@ -1,17 +1,14 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import { calcseum } from '../../tests/calcseum';
 import { expectKeptFiles } from '../../tests/kept-files';
-import { Screen } from './display-reader';
 import { Hp48gxEmulator } from './emulator';
+import { answerNo, press, read, readLines, readOriginal, startWithEmptyStack, waitForQuestion } from './original-page';
+import { hasRom, readRom } from './original-program';
 import { OwnRom } from './own-rom';
 import {
-  choose, chooseFile, click, display, expectNotice, findCode, findKey, name, open, readPicture, readStates, removeText,
-  type RomFile, setHidden, waitUntilIdle,
+  choose, chooseFile, click, display, expectCount, expectNotice, findCode, findKey, name, open, readPicture, readStates,
+  removeText, type RomFile, setHidden, waitUntilIdle,
 } from './page';
-import { parseKeys } from './shared-cases';
 import { hashRom, unwrapState } from './state-frame';
 
 /**
@@ -23,17 +20,8 @@ import { hashRom, unwrapState } from './state-frame';
 const counter: RomFile = { name: 'counter.bin', content: OwnRom.createPressCounter().toFile() };
 const other: RomFile = { name: 'other.bin', content: OwnRom.createPressCounter().toFile('Y') };
 
-/** The number of keys that the display shows. */
-async function expectCount(page: Page, count: number): Promise<void> {
-  await expect(display(page)).toBeVisible();
-  await expect.poll(async () => {
-    const picture = await readPicture(page);
-    return Array.from({ length: 20 }, (_, x) => (picture.isDark(x, 0) ? 2 ** x : 0)).reduce((sum, bit) => sum + bit);
-  }).toBe(count);
-}
-
 /**
- * The same number in the RAM of a stored state (hp48gx-hardware.md, 12.4). Behind the RAM of 131072 bytes are 51 bytes
+ * The number of keys in the RAM of a stored state (hp48gx-hardware.md, 12.4). Behind the RAM of 131072 bytes are 51 bytes
  * for the part of the step, the clock, the time, and the cards, and then the hash.
  */
 function readCount(state: Uint8Array): number {
@@ -378,56 +366,11 @@ test.describe('a stored state that is not usable', () => {
 
 /** Only with the original program in Calcseum. The guides are those of hp48gx-behaviour.md. */
 test.describe('the original program', () => {
-  const romPath = join(calcseum, 'roms/gxrom-k');
-  test.skip(!existsSync(romPath), 'roms/gxrom-k is not in the folder of Calcseum');
+  test.skip(!hasRom, 'roms/gxrom-k is not in the folder of Calcseum');
   test.setTimeout(300_000); // The reader learns the fonts in an emulator of its own first.
-
-  const readFile = (): RomFile => ({ name: 'gxrom-k', content: new Uint8Array(readFileSync(romPath)) });
-
-  async function read(page: Page) {
-    const { OriginalProgram } = await import('./original-program');
-    return OriginalProgram.reader.read(new Screen([await readPicture(page)]));
-  }
-
-  const readLines = async (page: Page, count: number) => (await read(page)).lines.slice(-count).map(({ text }) => text);
-
-  /**
-   * Presses the keys as the shared cases write them, and each only when the program has finished the one before. The
-   * picture does not help here, because the cursor blinks.
-   */
-  async function press(page: Page, keys: string): Promise<void> {
-    for (const { key } of parseKeys(keys)) {
-      await click(page, key!);
-      for (let calm = 0; calm < 4;) {
-        await page.waitForTimeout(50);
-        calm = ((await readPicture(page)).annunciators & 16) === 0 ? calm + 1 : 0;
-      }
-    }
-  }
-
-  const waitForQuestion = (page: Page) =>
-    expect.poll(async () => (await read(page)).shows('Try To Recover Memory?'), { timeout: 30_000 }).toBe(true);
-
-  /** NO clears the memory; the program takes keys only after it (hp48gx-hardware.md, 12.1). ON clears the message. */
-  async function answerNo(page: Page): Promise<void> {
-    await click(page, 'F');
-    await page.waitForTimeout(5000);
-    await waitUntilIdle(page);
-    await press(page, 'ON');
-  }
-
-  async function startWithEmptyStack(page: Page): Promise<void> {
-    const { OriginalProgram } = await import('./original-program');
-    expect(OriginalProgram.reader).toBeDefined(); // It learns the fonts now, and not while something waits.
-    await open(page);
-    await chooseFile(page, readFile());
-    await waitForQuestion(page);
-    await answerNo(page);
-  }
 
   /** Waits until the stored state shows the same picture as the page, then loads the page again. */
   async function keepAndReload(page: Page): Promise<void> {
-    const { readRom } = await import('./original-program');
     await expect.poll(async () => {
       const [state] = (await readStates(page)).values();
       const content = state && await unwrapState(await hashRom(readRom()), state);
@@ -445,7 +388,7 @@ test.describe('the original program', () => {
 
       return kept.annunciators === shown.annunciators;
     }, { timeout: 10_000 }).toBe(true);
-    await reload(page, readFile());
+    await reload(page, readOriginal());
     await expect(display(page)).toBeVisible();
     await waitUntilIdle(page);
   }

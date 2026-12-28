@@ -121,6 +121,31 @@ export class OwnRom {
   }
 
   /**
+   * A program that sleeps as revision K does at the key wait of the stack, with an empty stack: OUT is 1FF, the key
+   * interrupts are on, and the RAM has the pointers and the top of the RPL return stack (hp48gx-objects.md, 3.1, 3.6, and
+   * 3.8). It looks at no key, so EVAL does nothing. With the letter K, the engine loads and saves objects in it.
+   */
+  static createStackWait(): OwnRom {
+    const returnStack = 0x81000;
+    const entries = [0x385b6, 0x385ca, 0x4204b, 0x420af, 0x42190, 0x421c2];
+    const returnTop = returnStack + 5 * entries.length;
+    const stackBottom = 0x90000;
+    const rom = OwnRom.createWithDisplay();
+    entries.forEach((entry, i) => rom.storeAddress(returnStack + 5 * i, entry));
+    rom.storeAddress(0x806ee, returnStack).storeAddress(0x806f3, returnTop)
+      .storeAddress(0x806f8, stackBottom - 5).storeAddress(0x806fd, stackBottom)
+      .loadC(0x1ff, 3).add(OwnRom.setOutput);
+    const sleep = rom.here;
+    return rom.add(OwnRom.sleep).goto(sleep).at(OwnRom.interrupt).add(OwnRom.returnFromInterrupt);
+  }
+
+  /** A program that never sleeps, so it never waits for a key. */
+  static createBusy(): OwnRom {
+    const rom = OwnRom.createWithDisplay();
+    return rom.goto(rom.here);
+  }
+
+  /**
    * Begins a program: the registers are at 00100, the RAM is at 80000, and the display shows the RAM from its start,
    * 64 rows without a menu. An interrupt goes to {@link OwnRom.interrupt}, where the caller puts a code.
    */
@@ -182,6 +207,11 @@ export class OwnRom {
   /** Writes one nibble. It changes D0 and C. */
   store(address: number, nibble: number): this {
     return this.pointTo(address).loadC(nibble, 1).add('15C0');
+  }
+
+  /** Writes 5 nibbles. It changes D0 and C. */
+  storeAddress(address: number, value: number): this {
+    return this.pointTo(address).loadC(value, 5).add(OwnRom.writeAddressField);
   }
 
   /** The bytes of a ROM file, with the text of the version and both checksums. */

@@ -8,6 +8,8 @@ export const name = 'HP 48GX';
 
 export const chooseText = 'Choose ROM file…';
 export const removeText = 'Remove ROM file';
+export const loadText = 'Load object…';
+export const saveText = 'Save object…';
 export const soundText = 'Sound';
 export const noFileLine = 'No program: no ROM file chosen';
 
@@ -69,6 +71,15 @@ export async function readPicture(page: Page): Promise<PictureLike & { darkCount
   };
 }
 
+/** The number of keys that the display shows, for the programs of own-rom.ts that count them. */
+export async function expectCount(page: Page, count: number): Promise<void> {
+  await expect(display(page)).toBeVisible();
+  await expect.poll(async () => {
+    const picture = await readPicture(page);
+    return Array.from({ length: 20 }, (_, x) => (picture.isDark(x, 0) ? 2 ** x : 0)).reduce((sum, bit) => sum + bit);
+  }).toBe(count);
+}
+
 /** Waits until the display stays the same while the program is not busy. */
 export async function waitUntilIdle(page: Page): Promise<void> {
   let before = '';
@@ -94,16 +105,23 @@ export async function choose(page: Page, entry: string): Promise<void> {
   await page.getByRole('listitem').getByRole('button', { name: entry }).click();
 }
 
+/** A file that the user selects: a ROM, or an object. */
 export interface RomFile {
   name: string;
   content: Uint8Array;
 }
 
-export async function chooseFile(page: Page, { name, content }: RomFile): Promise<void> {
+export async function chooseFile(page: Page, { name, content }: RomFile, entry = chooseText): Promise<void> {
   const opened = page.waitForEvent('filechooser');
-  await choose(page, chooseText);
+  await choose(page, entry);
   await (await opened).setFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(content) });
 }
+
+/** The message over the calculator; it is there only until it is closed. */
+export const message = (page: Page) => model(page).getByRole('alertdialog');
+
+export const expectMessage = (page: Page, reason: string | RegExp, timeout?: number): Promise<void> =>
+  expect(message(page).locator('p')).toHaveText(reason, { timeout });
 
 /** The line about the engine, and all entries of the model after it. `Sound` is always the last of them. */
 export async function expectMenu(page: Page, line: string, ...entries: string[]): Promise<void> {

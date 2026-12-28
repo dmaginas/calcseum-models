@@ -15,12 +15,15 @@ const longestOnTime = (unitsPerSecond * 500) / 1000;
 /**
  * The presses and releases that the keys have not made yet. They take effect in their order, and slowly enough that the
  * program sees each one (hp48gx-hardware.md, 12.1). This is our own choice: a click is shorter than a press on a real
- * key. KeyQueue.cs of Calcseum is the reference, without the keys of the engine itself.
+ * key. KeyQueue.cs of Calcseum is the reference.
  */
 export class KeyQueue {
   readonly #machine: Hp48gxMachine;
 
   readonly #changes: { key: Hp48gxKey; isDown: boolean }[] = [];
+
+  /** The presses and releases of the engine itself, for example ON after a load. They come before those of the user. */
+  readonly #ownChanges: { key: Hp48gxKey; isDown: boolean }[] = [];
 
   /** The keys that the user holds. */
   readonly #heldKeys = new Set<Hp48gxKey>();
@@ -39,13 +42,36 @@ export class KeyQueue {
 
   #nextChangeTime = 0;
 
+  /** While this is true, the presses and releases of the user wait, and only those of the engine take effect. */
+  isHoldingUserKeys = false;
+
   constructor(machine: Hp48gxMachine) {
     this.#machine = machine;
   }
 
   /** A press or a release still has to take effect, or the program has not seen the last press yet. */
   get isWaiting(): boolean {
-    return this.#changes.length > 0 || this.#unservedKey !== undefined;
+    return this.#changes.length > 0 || this.#ownChanges.length > 0 || this.#unservedKey !== undefined;
+  }
+
+  /** No key is held or waits, and the program has surely seen the last release. */
+  get isIdle(): boolean {
+    return this.#heldKeys.size === 0 && this.#changes.length === 0 && this.areOwnKeysDone;
+  }
+
+  /** Whether a key of the engine still waits. */
+  get hasOwnKeys(): boolean {
+    return this.#ownChanges.length > 0 || this.#unservedKey !== undefined || this.#isOnUpForAStep;
+  }
+
+  /** The keys of the engine are done, and the program has surely seen the last release. Keys of the user may wait. */
+  get areOwnKeysDone(): boolean {
+    return !this.hasOwnKeys && this.#machine.time >= this.#nextChangeTime;
+  }
+
+  /** The engine presses and releases a key, before all keys of the user that wait. */
+  tap(key: Hp48gxKey): void {
+    this.#ownChanges.push({ key, isDown: true }, { key, isDown: false });
   }
 
   press(key: Hp48gxKey): void {
@@ -99,8 +125,12 @@ export class KeyQueue {
       this.#unservedKey = undefined;
     }
 
-    while (machine.time >= this.#nextChangeTime && this.#unservedKey === undefined && this.#changes.length > 0) {
-      const change = this.#changes.shift()!;
+    while (machine.time >= this.#nextChangeTime && this.#unservedKey === undefined) {
+      const change = this.#ownChanges.shift() ?? (this.isHoldingUserKeys ? undefined : this.#changes.shift());
+      if (change === undefined) {
+        return;
+      }
+
       this.#apply(change.key, change.isDown);
     }
   }

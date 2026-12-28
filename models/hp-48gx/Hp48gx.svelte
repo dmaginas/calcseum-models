@@ -1,7 +1,8 @@
 <!--
   @component The HP 48GX: passes the keys to the emulator, shows its picture, and plays the tones of its beeper. It
-  gives the emulator the time of the device in each frame, and lets the browser keep its state. Without a valid ROM
-  file, nothing runs, and the display says so. The drawing is that of the desktop plugin (hp48gx-look.md).
+  gives the emulator the time of the device in each frame, and lets the browser keep its state. It loads and saves
+  objects as files, and shows the reason if that is refused. Without a valid ROM file, nothing runs, and the display says
+  so. The drawing is that of the desktop plugin (hp48gx-look.md).
 -->
 <script lang="ts">
   import { untrack } from 'svelte';
@@ -12,10 +13,11 @@
   import CalculatorKey from './CalculatorKey.svelte';
   import CaseDrawing from './CaseDrawing.svelte';
   import { drawingSize } from './drawing';
-  import type { Hp48gxKey, Hp48gxPicture, Hp48gxRom } from './emulator';
+  import type { Hp48gxKey, Hp48gxPicture, Hp48gxRom, ObjectExchange } from './emulator';
   import { KeepTimes } from './keep-times';
   import { keyPlaces } from './key-places';
   import LiquidCrystalDisplay from './LiquidCrystalDisplay.svelte';
+  import Message from './Message.svelte';
   import { RealTime } from './real-time';
   import { type OpenedState, StateStore } from './state-store';
 
@@ -44,6 +46,34 @@
 
   /** What the display shows; undefined while there is no program. */
   let picture: Hp48gxPicture | undefined = $state.raw();
+
+  /** 512 KB: more than the whole RAM of the calculator holds. Larger files are not read (hp48gx-objects.md, 9). */
+  const largestObjectFile = 512 * 1024;
+
+  /**
+   * In milliseconds. Calcseum takes a file to save at most 5 seconds after the choice of the user, so the model gives up
+   * before.
+   */
+  const longestSave = 4000;
+
+  /** The longest time of the emulator for the rest of an exchange before the state is stored, in milliseconds. */
+  const longestRest = 5000;
+
+  interface Transfer {
+    exchange: ObjectExchange;
+
+    /** Only a save has a file as its result, and a time when it gives up. */
+    save?: { saveFile: (file: File) => void; end: number; timer: number };
+  }
+
+  /** The load or save that waits for the program. */
+  let waiting: Transfer | undefined;
+
+  /** Counts the cancels, so that a file that is still being read is not loaded after one. */
+  let cancels = 0;
+
+  /** Why the last load or save was refused, until the user closes the message. */
+  let message: string | undefined = $state();
 
   let frame = 0;
 
@@ -92,12 +122,129 @@
     running?.tones.skip();
   }
 
+  /** Puts the object of the file on level 1 of the stack as soon as the program waits for a key. */
+  export async function loadObject(file: File): Promise<void> {
+    const before = cancels;
+    const isTooLarge = file.size > largestObjectFile;
+    const content = isTooLarge ? undefined : await file.arrayBuffer().catch(() => undefined);
+    if (!running || before !== cancels) {
+      return;
+    }
+
+    if (content) {
+      waitFor({ exchange: running.emulator.loadObject(new Uint8Array(content)) });
+    } else if (isTooLarge) {
+      showMessage(`The file is larger than ${largestObjectFile / 1024} KB, so it holds no object of the HP 48GX.`);
+    } else {
+      showMessage('The browser cannot read the file.');
+    }
+  }
+
+  /** Gives the object on level 1 of the stack as a file, if the program waits for a key within {@link longestSave}. */
+  export function saveObject(saveFile: (file: File) => void): void {
+    if (running) {
+      const end = performance.now() + longestSave;
+      const exchange = running.emulator.saveObject();
+      const timer = exchange.isDone ? 0 : window.setTimeout(giveUpSave, longestSave);
+      waitFor({ exchange, save: { saveFile, end, timer } });
+    }
+  }
+
+  /** Ends a load or a save that waits, without a message and without a change of the stack. */
+  export function cancelExchange(): void {
+    cancels++;
+    endWaiting();
+  }
+
+  function endWaiting(): void {
+    clearTimeout(waiting?.save?.timer);
+    waiting = undefined;
+    running?.emulator.cancelExchange();
+  }
+
+  /** A second load or save is refused at once, while the first one still waits. */
+  function waitFor(next: Transfer): void {
+    if (next.exchange.isDone) {
+      finish(next);
+    } else {
+      waiting = next;
+    }
+  }
+
+  function finish({ exchange: { reason, file }, save }: Transfer): void {
+    clearTimeout(save?.timer);
+    if (reason !== undefined) {
+      showMessage(reason);
+    } else if (file) {
+      save?.saveFile(new File([file], 'object.hp', { type: 'application/octet-stream' }));
+    }
+  }
+
+  /** A file that comes later would get lost without a word. A load whose file is still being read goes on. */
+  function giveUpSave(): void {
+    if (waiting?.save) {
+      endWaiting();
+      showMessage('The calculator is still busy, so nothing was saved. Try again when it waits for a key.');
+    }
+  }
+
+  function showMessage(reason: string): void {
+    releaseHeldKeys();
+    message = reason;
+  }
+
+  /** Lets the time up to now pass, unless the page is hidden, and ends a load or a save that is done then. */
+  function passTime({ realTime, keepTimes }: NonNullable<typeof running>): void {
+    if (waiting?.save && performance.now() >= waiting.save.end) {
+      giveUpSave(); // The page stood still, and the timer comes only after this.
+    }
+
+    realTime.pass(Date.now());
+    finishWaiting(keepTimes);
+  }
+
+  function finishWaiting(keepTimes: KeepTimes): void {
+    if (waiting?.exchange.isDone) {
+      const done = waiting;
+      waiting = undefined;
+      finish(done);
+      if (!done.save) {
+        keepTimes.noteWork(performance.now()); // So the object is stored without a key of the user.
+      }
+    }
+  }
+
+  /**
+   * In the middle of an exchange, the stack holds a text or a helper of the engine. So the emulator goes on until that is
+   * over, before the state is stored. Its clock does not count this time. If it takes too long, the caller must not store.
+   */
+  function finishExchange({ emulator, keepTimes }: NonNullable<typeof running>): void {
+    const step = 10;
+    let time = 0;
+    for (; emulator.isExchanging && time < longestRest; time += step) {
+      emulator.advance(step);
+    }
+
+    if (time > 0) {
+      emulator.addTime(-time);
+      finishWaiting(keepTimes);
+    }
+  }
+
   /**
    * A computer key holds its calculator key while it is down (hp48gx-behaviour.md, section 6). The system repeats a key
    * that is held down; it counts once. The place of the key stays the same when Shift changes meanwhile; virtual
-   * keyboards have no places.
+   * keyboards have no places. While a message is shown, no key gets through: Enter and Esc close it.
    */
   export function pressComputerKey(computerKey: Key): void {
+    if (message !== undefined) {
+      if (!computerKey.repeat && (computerKey.key === 'Enter' || computerKey.key === 'Escape')) {
+        message = undefined;
+      }
+
+      return;
+    }
+
     const source = `computer ${computerKey.code || computerKey.key}`;
     const key = findCalculatorKey(computerKey);
     if (!computerKey.repeat && key && !held.has(source)) {
@@ -122,9 +269,14 @@
   /** Stops the program at once. The result comes when its last state is stored, or if that takes too long. */
   function stop(): Promise<void> {
     cancelAnimationFrame(frame);
+    cancelExchange();
     if (running) {
-      running.realTime.pass(Date.now());
-      closing = running.keep();
+      passTime(running);
+      finishExchange(running);
+      if (!running.emulator.isExchanging) {
+        closing = running.keep();
+      }
+
       running = undefined;
       output.stop();
     }
@@ -135,7 +287,8 @@
 
   /**
    * While the page is hidden, the emulator stands still; at the return its clock gets the missed time. The state is stored
-   * at once, because a hidden page can end without a further event. A tone ends, and its rest is not heard at the return.
+   * at once, because a hidden page can end without a further event. A load or a save that waits goes on at the return,
+   * but a save only within its time. A tone ends, and its rest is not heard at the return.
    */
   function followVisibility(): void {
     cancelAnimationFrame(frame);
@@ -145,11 +298,15 @@
 
     const { realTime } = running;
     if (document.hidden) {
+      passTime(running);
       realTime.hide(Date.now());
+      finishExchange(running);
       takeTones();
       running.tones.skip();
       output.stop();
-      void running.keep();
+      if (!running.emulator.isExchanging) {
+        void running.keep();
+      }
     } else {
       realTime.show(Date.now());
       frame = requestAnimationFrame(advance);
@@ -161,11 +318,11 @@
       return;
     }
 
-    const { emulator, realTime, keepTimes } = running;
-    realTime.pass(Date.now());
+    const { emulator, keepTimes } = running;
+    passTime(running);
     playTones();
     picture = emulator.readPicture();
-    if (keepTimes.isDue(performance.now(), emulator.isIdle, held.size > 0)) {
+    if (!emulator.isExchanging && keepTimes.isDue(performance.now(), emulator.isIdle, held.size > 0)) {
       void running.keep();
     }
 
@@ -261,6 +418,10 @@
   </svg>
   <LiquidCrystalDisplay {picture} />
 </div>
+
+{#if message !== undefined}
+  <Message text={message} onclose={() => (message = undefined)} />
+{/if}
 
 <style>
   /* The drawing keeps its proportions and fits into the frame. */

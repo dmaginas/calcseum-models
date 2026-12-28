@@ -6,8 +6,8 @@ import { expectKeptFiles } from '../../tests/kept-files';
 import { Screen } from './display-reader';
 import { OwnRom } from './own-rom';
 import {
-  choose, chooseFile, chooseText, click, display, expectMenu, expectNotice, expectReady, findCode, findKey, noFileLine,
-  open, readPicture, readStates, removeText, type RomFile, setHidden, waitUntilIdle,
+  choose, chooseFile, chooseText, click, display, expectMenu, expectNotice, expectReady, findCode, findKey, loadText,
+  noFileLine, open, readPicture, readStates, removeText, type RomFile, saveText, setHidden, waitUntilIdle,
 } from './page';
 
 /**
@@ -37,7 +37,7 @@ test('a valid file runs at once, and its removal brings the notice back', async 
   await open(page);
   await chooseFile(page, own);
   await expectKeyViewer(page);
-  await expectMenu(page, ownLine, chooseText, removeText);
+  await expectMenu(page, ownLine, chooseText, removeText, loadText, saveText);
 
   await findKey(page, 'Digit1').hover();
   await page.mouse.down();
@@ -210,7 +210,7 @@ test.describe('the original program', () => {
 
     await open(page);
     await chooseFile(page, readRom());
-    await expectMenu(page, 'Emulator: gxrom-k, revision K', chooseText, removeText);
+    await expectMenu(page, 'Emulator: gxrom-k, revision K', chooseText, removeText, loadText, saveText);
     await expect.poll(async () => {
       const text = await read();
       return text.menu.some(text.isLabel('NO'));

@@ -3,6 +3,7 @@ import { ClockSetting, ticksPerSecond, toTicks } from './clock-setting';
 import type { Hp48gxKey } from './key';
 import { KeyQueue } from './key-queue';
 import { Hp48gxMachine, unitsPerSecond } from './machine';
+import { type ObjectExchange, ObjectTransfer } from './object-transfer';
 import type { Hp48gxPicture } from './picture';
 import { readPicture } from './picture-reader';
 import type { Hp48gxRom } from './rom-file';
@@ -13,18 +14,20 @@ import { StateWriter } from './state-writer';
 export type { BeeperChange } from './beeper';
 export { Hp48gxAnnunciators, Hp48gxPicture } from './picture';
 export { hp48gxKeys, type Hp48gxKey } from './key';
+export type { ObjectExchange } from './object-transfer';
 export { Hp48gxRom, parseRomFile, type RomFileResult } from './rom-file';
 
 const unitsPerSecondBig = BigInt(unitsPerSecond);
 
 /**
  * The HP 48GX: runs its original program. It reads no clock and no file: the caller gives the time and keeps the state.
- * Hp48gxEmulator.cs of Calcseum is the reference, without cards and objects.
+ * Hp48gxEmulator.cs of Calcseum is the reference, without cards.
  */
 export class Hp48gxEmulator {
   readonly #machine: Hp48gxMachine;
   readonly #keys: KeyQueue;
   readonly #clock: ClockSetting;
+  readonly #transfer: ObjectTransfer;
 
   /** The time that the caller let pass, in units of the machine, on the same origin as the time of the machine. */
   #targetTime = 0;
@@ -37,6 +40,7 @@ export class Hp48gxEmulator {
     this.#machine = new Hp48gxMachine(rom);
     this.#keys = new KeyQueue(this.#machine);
     this.#clock = new ClockSetting(this.#machine);
+    this.#transfer = new ObjectTransfer(this.#machine, this.#keys, rom.revision);
   }
 
   /**
@@ -93,9 +97,11 @@ export class Hp48gxEmulator {
     const machine = this.#machine;
     const keys = this.#keys;
     const clock = this.#clock;
+    const transfer = this.#transfer;
     while (machine.time < this.#targetTime) {
       keys.update();
       clock.update();
+      transfer.update();
       machine.step();
     }
 
@@ -106,8 +112,36 @@ export class Hp48gxEmulator {
       machine.time -= moved;
       this.#targetTime -= moved;
       keys.moveTime(moved);
+      transfer.moveTime(moved);
       machine.movedSeconds += seconds;
     }
+  }
+
+  /**
+   * Puts the object of a binary or a text file on level 1 of the stack (hp48gx-objects.md, 3.7), as soon as the program
+   * waits for a key at the stack, and presses ON so that the display shows it. Text is parsed by the ROM, not evaluated.
+   * The exchange is done at once if it is refused. At most one waits; it is not part of the kept state.
+   */
+  loadObject(file: Uint8Array): ObjectExchange {
+    return this.#transfer.load(file);
+  }
+
+  /** Gives the object on level 1 as a binary file, as soon as the program waits for a key at the stack. */
+  saveObject(): ObjectExchange {
+    return this.#transfer.save();
+  }
+
+  /** Ends an exchange that has not yet changed the memory, with a reason. A started parse of a text is finished first. */
+  cancelExchange(): void {
+    this.#transfer.cancel();
+  }
+
+  /**
+   * The memory is between two states: a text is parsed, or the engine still presses its own keys. A state from now would
+   * keep that. An exchange that only waits does not count.
+   */
+  get isExchanging(): boolean {
+    return this.#transfer.isExchanging;
   }
 
   /** The time of the machine in seconds, on the same base as {@link BeeperChange.time}. It starts at 0, also after {@link restore}. */
