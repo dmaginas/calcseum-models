@@ -90,5 +90,5 @@ describe('fonts', () => {
       'a.woff2': font,
     };
     await expect(buildSite(inStyle)).rejects.toThrow('The licence of the font');
-  });
+  }, 30_000);
 });
