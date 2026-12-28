@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
 import { guideList } from './guide.ts';
 import { guidePort, modelsPort } from './ports.ts';
@@ -143,6 +144,39 @@ test('a model gets the file of the user, also after a change of the model, until
   await leaveAndReturn();
   await page.waitForTimeout(300); // The file would arrive now.
   await expect(display(page)).toHaveText('');
+});
+
+/** REQ-27 and REQ-28 of epic-hp-48gx */
+test('a model gets a file for once beside its kept one, and saves one', async ({ page }) => {
+  const chooseInMenu = async (name: string) => {
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await page.getByRole('listitem').getByRole('button', { name }).click();
+  };
+  const select = async (name: string, content: string) => {
+    const opened = page.waitForEvent('filechooser');
+    await chooseInMenu(name);
+    await (await opened).setFiles({ name: 'numbers.txt', mimeType: 'text/plain', buffer: Buffer.from(content) });
+  };
+
+  await open(page, { ...measures, name: 'Reader', url: `${models}/example/test-file/` });
+  await expect(page.locator('iframe')).toBeVisible();
+  await select('Open file', '1');
+  await expect(display(page)).toHaveText('file open numbers.txt 1;');
+  await select('Load once', '2');
+  await expect(display(page)).toHaveText('file open numbers.txt 1;file once numbers.txt 2;');
+
+  const started = page.waitForEvent('download');
+  await chooseInMenu('Save now');
+  const download = await started;
+  expect(download.suggestedFilename()).toBe('saved.txt');
+  expect(readFileSync(await download.path(), 'utf8')).toBe('4 5 6');
+
+  await chooseInMenu('TI-Datamath');
+  await expect(page.getByRole('group', { name: 'TI-Datamath' })).toBeVisible();
+  await chooseInMenu('Reader');
+  await expect(display(page)).toHaveText('file open numbers.txt 1;');
+  await page.waitForTimeout(300); // The file for once would arrive now.
+  await expect(display(page)).toHaveText('file open numbers.txt 1;');
 });
 
 /** REQ-38: only the files and the list of the guide. */

@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- A model only for the tests: it lists the choices and the files that it gets through `shared/calcseum.js`. -->
+<!-- A model only for the tests: it lists the choices and the files that it gets, and saves one, through `shared/calcseum.js`. -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -17,7 +17,12 @@
         {
           author: 'Dimos Maginas',
           version: '1.0.0',
-          menu: [{ id: 'open', text: 'Open file', file: true }, { id: 'drop', text: 'Drop file' }],
+          menu: [
+            { id: 'open', text: 'Open file', file: true },
+            { id: 'drop', text: 'Drop file' },
+            { id: 'once', text: 'Load once', file: 'once' },
+            { id: 'save', text: 'Save now' },
+          ],
         },
         {
           pressKey: ignore,
@@ -25,7 +30,11 @@
           releaseAll: ignore,
           choose(id) {
             list(`choose ${id}`);
-            update.forgetFile();
+            if (id === 'save') {
+              update.saveFile(new File(['4 5 6'], 'saved.txt'));
+            } else {
+              update.forgetFile();
+            }
           },
           async receiveFile(id, file) {
             list(`file ${id} ${file.name} ${await file.text()}`);

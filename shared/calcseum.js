@@ -11,14 +11,14 @@ const version = 1;
 /**
  * What the model says about itself: its author and its version for the label, the grey line in the menu, and its own
  * entries. Without an author or a version, Calcseum does not show the model. An entry with `file: true` opens the file
- * selection.
- * @typedef {{ id: string, text: string, checked?: boolean, file?: boolean }} MenuEntry
+ * selection, and Calcseum keeps the file. With `file: 'once'`, the file comes one time, and Calcseum does not keep it.
+ * @typedef {{ id: string, text: string, checked?: boolean, file?: boolean | 'once' }} MenuEntry
  * @typedef {{ author: string, version: string, engineLine?: string, menu?: MenuEntry[] }} Content
  */
 
 /**
  * What the model does when it hears from Calcseum. `receiveFile` gets the id of the entry and the file that the user
- * selected. The same file comes again when the user returns to the model.
+ * selected. The same file comes again when the user returns to the model, unless it was one for once.
  * @typedef {{ pressKey: (key: Key) => void, releaseKey: (key: Key) => void,
  *   releaseAll: () => void, choose?: (id: string) => void, receiveFile?: (id: string, file: File) => void }} Actions
  */
@@ -27,16 +27,18 @@ const version = 1;
  * Connects the model with Calcseum. Call it when the model can be used, at the latest a few seconds after the start.
  * @param {Content} content
  * @param {Actions} actions
- * @returns {((content: Content) => void) & { forgetFile: () => void }} Call it with the whole content when the line or the
- *   entries have changed. Call its `forgetFile` when the model no longer needs the file, so that it does not come again.
+ * @returns {((content: Content) => void) & { forgetFile: () => void, saveFile: (file: File) => void }} Call it with the
+ *   whole content when the line or the entries have changed. Call its `forgetFile` when the model no longer needs the kept
+ *   file, so that it does not come again. Call its `saveFile` in answer to `choose`, at most 5 seconds after it, so that
+ *   the browser saves the file as a download.
  */
 export function connect(content, actions) {
   /** @type {string | undefined} The origin of Calcseum. Known since the message "start". */
   let app;
 
   /**
-   * @param {'ready' | 'update' | 'forget'} type
-   * @param {Content} [more]
+   * @param {'ready' | 'update' | 'forget' | 'save'} type
+   * @param {Content | { file: File }} [more]
    */
   function send(type, more) {
     if (app) {
@@ -97,7 +99,11 @@ export function connect(content, actions) {
     send('update', content);
   }
 
-  return Object.assign(update, { forgetFile: () => send('forget') });
+  return Object.assign(update, {
+    forgetFile: () => send('forget'),
+    /** @param {File} file */
+    saveFile: (file) => send('save', { file }),
+  });
 }
 
 /**

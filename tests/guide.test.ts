@@ -18,11 +18,21 @@ test('the guide has all files of the example, as they are in the repository', ()
 test('the guide describes each message', () => {
   const table = guide.split('## The messages\n')[1]!.split('\n## ')[0]!;
   const types = [...table.matchAll(/^\| `(\w+)` \| \w/gm)].slice(1).map(([, type]) => type);
-  expect(types).toEqual(['start', 'keydown', 'keyup', 'release', 'choose', 'file', 'ready', 'update', 'forget']);
+  expect(types).toEqual(['start', 'keydown', 'keyup', 'release', 'choose', 'file', 'ready', 'update', 'forget', 'save']);
   const code = read('shared/calcseum.js');
   for (const type of types) {
     expect(code).toContain(`'${type}'`);
   }
+});
+
+/** REQ-27 and REQ-28 of epic-hp-48gx */
+test('the guide shows an entry for once and a file to save, each with an example', () => {
+  const findExamples = (start: string) => {
+    const section = guide.split(`${start}\n`)[1]!.split(/\n##+ /)[0]!;
+    return [...section.matchAll(/^```js\n(.*?)^```$/gms)].map(([, code]) => code).join('');
+  };
+  expect(findExamples('\n### A file for once')).toContain("file: 'once'");
+  expect(findExamples('\n## A file for the user')).toContain('update.saveFile(new File(');
 });
 
 const findHeadings = (text: string) =>
