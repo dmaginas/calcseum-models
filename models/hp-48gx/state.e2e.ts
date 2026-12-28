@@ -182,11 +182,13 @@ test.describe('a stored state that cannot be read', () => {
       await open(page);
       await chooseFile(page, counter);
       await countTo(page, 3);
-      const before = await readStates(page);
 
       await page.addInitScript(prepare);
       await reload(page, counter);
       await expectCount(page, 0);
+      // Only now: the page before stores its state once more when it goes away, and Firefox finishes that.
+      const before = await readStates(page);
+      expect([...before.values()].map(readCount)).toEqual([3]);
       await click(page, 'Digit1');
       await expectCount(page, 1);
       await page.waitForTimeout(3000); // The late answer, and the time in which the state would be stored
