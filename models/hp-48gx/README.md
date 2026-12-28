@@ -57,11 +57,13 @@ An example from the User's Guide: `4.7`, Enter, `2.1`, W shows `25.7872779682`, 
 This repository contains no ROM. If you have the right to use the program of an HP 48GX, choose its file in the menu of Calcseum:
 
 - `Choose ROM file…` opens the file selection. The program of a valid file starts at once, with an empty memory: it asks whether to recover the memory, and NO clears it. Wait two seconds after NO before you go on: the program is still clearing its memory and forgets the keys of this time. With a file that is not valid, the program stops, and the menu names the reason.
-- `Remove ROM file` is in the menu while a valid file is chosen. It forgets the file and stops the program.
+- `Remove ROM file` is in the menu while a file is chosen, valid or not. It forgets the file and stops the program.
 
 The file has 524,288 bytes, two nibbles in each, the lower one first: the form of a file that is read out of a calculator. It must contain the text of a version, for example `Version HP48-K`, and both checksums must be right. The name of the file does not matter. The tests use revision K.
 
-The memory lives only while the page is open: when you return from another model, or reload the page, the program starts again with an empty memory. The browser reads the file on your device. It is sent nowhere and stored nowhere, so choose it again after you closed or reloaded the page.
+The memory lives only while the page is open: when you return from another model, or reload the page, the program starts again with an empty memory.
+
+The browser reads the file on your device; it is sent nowhere. Calcseum keeps a copy in the browser on your device for your next visit, also of a file that is not valid, but not of one that the browser cannot read. `Remove ROM file` deletes this copy. A private window forgets it when it is closed, and the browser deletes it when you clear the data of the site; then choose the file again.
 
 ### Line about the engine
 

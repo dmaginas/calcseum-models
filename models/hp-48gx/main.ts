@@ -28,12 +28,13 @@ const update = connect(getContent(noFile), {
       return;
     }
 
-    // Calcseum keeps a file that is not valid too, so the reason is there again after a change of the model.
+    // Calcseum keeps a file that is not valid too, so the reason is there again at the next visit, until its removal.
     calculator.start(rom);
     update(
-      rom
-        ? getContent(`Emulator: ${file.name}, revision ${rom.revision}`, [chooseEntry, removeEntry])
-        : getContent(`No program: ${problem}`),
+      getContent(
+        rom ? `Emulator: ${file.name}, revision ${rom.revision}` : `No program: ${problem}`,
+        [chooseEntry, removeEntry],
+      ),
     );
   },
   choose(id) {
@@ -46,7 +47,7 @@ const update = connect(getContent(noFile), {
   },
 });
 
-/** The file stays in the browser: nothing sends or stores it. */
+/** The file stays on the device: the model neither sends nor stores it. Calcseum keeps a copy for the next visit. */
 async function readRomFile(file: File): Promise<RomFileResult> {
   const bytes = await file.arrayBuffer().catch(() => undefined);
   return bytes === undefined ? { problem: `${file.name} cannot be read` } : parseRomFile(new Uint8Array(bytes), file.name);

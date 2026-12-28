@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { expectKeptFiles } from '../../tests/kept-files';
 import { createCounter, createKeyRecorder, type OwnProgram } from './own-program';
 import { click, display, expectDisplay, findCode, findKey, focusModel, open, powerSwitch, sendKey } from './page';
 
@@ -226,7 +227,7 @@ test('the file is sent nowhere and stored nowhere', async ({ page }) => {
   expect(requests).toEqual([]);
 });
 
-/** REQ-16, REQ-17 */
+/** REQ-16, REQ-17, and REQ-31 and REQ-32 of epic-hp-48gx */
 test.describe('a file that is not valid', () => {
   const lines = createKeyRecorder().toLines();
   const picture = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
@@ -260,7 +261,7 @@ test.describe('a file that is not valid', () => {
 
       await chooseFile(page, { name, content });
       await expectSimulator(page);
-      await expectMenu(page, line, chooseText);
+      await expectMenu(page, line, chooseText, removeText);
       await click(page, '5');
       await expectDisplay(page, '5.');
     });
@@ -271,17 +272,38 @@ test.describe('a file that is not valid', () => {
     await switchOff(page);
     await chooseFile(page, { name, content });
     await expectSimulator(page);
-    await expectMenu(page, line, chooseText);
+    await expectMenu(page, line, chooseText, removeText);
 
     await switchOff(page);
-    await expectMenu(page, line, chooseText);
+    await expectMenu(page, line, chooseText, removeText);
     await powerSwitch(page).click();
     await expectSimulator(page);
-    await expectMenu(page, line, chooseText);
+    await expectMenu(page, line, chooseText, removeText);
 
     await leaveAndReturn(page);
-    await expectMenu(page, line, chooseText);
+    await expectMenu(page, line, chooseText, removeText);
     await expectSimulator(page);
+  });
+
+  test('comes back at the next visit until it is removed', async ({ page }) => {
+    const [name, content, line] = files[0]!;
+    await chooseFile(page, { name, content });
+    await expectMenu(page, line, chooseText, removeText);
+    await expectKeptFiles(page, name);
+
+    await page.reload();
+    await expectSimulator(page);
+    await expectMenu(page, line, chooseText, removeText);
+
+    await chooseInMenu(page, removeText);
+    await expectSimulator(page);
+    await expectMenu(page, 'Simulator', chooseText);
+    await expectKeptFiles(page);
+
+    await page.reload();
+    await expectSimulator(page);
+    await page.waitForTimeout(300); // The file would arrive now.
+    await expectMenu(page, 'Simulator', chooseText);
   });
 });
 

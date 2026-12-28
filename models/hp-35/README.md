@@ -22,9 +22,11 @@ The HP-35 from 1972: a simulator, or an emulator that runs the original program 
 This repository contains no ROM. If you have the right to use the program of an HP-35, choose its file in the menu of Calcseum:
 
 - `Choose ROM file…` opens the file selection. The program of a valid file starts at once, switched on. With a file that is not valid, the simulator starts, and the menu names the reason.
-- `Remove ROM file` is in the menu while a valid file is chosen, also while the HP-35 is off. It forgets the file and starts the simulator, switched on.
+- `Remove ROM file` is in the menu while a file is chosen, valid or not, also while the HP-35 is off. It forgets the file and starts the simulator, switched on.
 
-Switching the HP-35 off and on starts the program anew, without a new selection. When you return from another model, it runs again too, without earlier numbers. The browser reads the file on your device. It is sent nowhere and stored nowhere, so choose it again after you closed or reloaded the page.
+Switching the HP-35 off and on starts the program anew, without a new selection. When you return from another model, or at your next visit, it runs again too, without earlier numbers.
+
+The browser reads the file on your device; it is sent nowhere. Calcseum keeps a copy in the browser on your device for your next visit, also of a file that is not valid, but not of one that the browser cannot read. `Remove ROM file` deletes this copy. A private window forgets it when it is closed, and the browser deletes it when you clear the data of the site; then choose the file again.
 
 ### Form of the file
 

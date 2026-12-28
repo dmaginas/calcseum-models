@@ -2,11 +2,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { calcseum } from '../../tests/calcseum';
+import { expectKeptFiles } from '../../tests/kept-files';
 import { Screen } from './display-reader';
 import { OwnRom } from './own-rom';
 import {
-  choose, chooseFile, chooseText, click, display, expectMenu, expectNotice, findCode, findKey, noFileLine, open,
-  readPicture, removeText, type RomFile, setHidden,
+  choose, chooseFile, chooseText, click, display, expectMenu, expectNotice, expectReady, findCode, findKey, noFileLine,
+  open, readPicture, removeText, type RomFile, setHidden,
 } from './page';
 
 /**
@@ -54,7 +55,7 @@ test('a valid file runs at once, and its removal brings the notice back', async 
   await expectKeyViewer(page);
 });
 
-/** REQ-08, REQ-09 */
+/** REQ-08, REQ-09, REQ-31, REQ-32 */
 test.describe('a file that is not valid', () => {
   const changed = OwnRom.create();
   changed[0x1000] = changed[0x1000]! ^ 0x01;
@@ -84,9 +85,30 @@ test.describe('a file that is not valid', () => {
 
       await chooseFile(page, { name, content });
       await expectNotice(page);
-      await expectMenu(page, line, chooseText);
+      await expectMenu(page, line, chooseText, removeText);
     });
   }
+
+  test('comes back at the next visit until it is removed', async ({ page }) => {
+    const [name, content, line] = files[0]!;
+    await chooseFile(page, { name, content });
+    await expectMenu(page, line, chooseText, removeText);
+    await expectKeptFiles(page, name);
+
+    await page.reload();
+    await expectReady(page);
+    await expectMenu(page, line, chooseText, removeText);
+
+    await choose(page, removeText);
+    await expectNotice(page);
+    await expectMenu(page, noFileLine, chooseText);
+    await expectKeptFiles(page);
+
+    await page.reload();
+    await expectReady(page);
+    await page.waitForTimeout(300); // The file would arrive now.
+    await expectMenu(page, noFileLine, chooseText);
+  });
 });
 
 /** REQ-11: decision of 2026-12-27. The key viewer shows a held key only while it runs. */
@@ -178,7 +200,7 @@ test.describe('the original program', () => {
     await open(page);
     await chooseFile(page, { name: 'gxrom-changed', content });
     await expectNotice(page);
-    await expectMenu(page, 'No program: gxrom-changed is damaged, its checksum is wrong', chooseText);
+    await expectMenu(page, 'No program: gxrom-changed is damaged, its checksum is wrong', chooseText, removeText);
   });
 
   test('NO, then 4.7 ENTER 2.1 yˣ shows 25.7872779682', async ({ page }) => {
