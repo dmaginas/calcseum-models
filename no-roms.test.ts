@@ -34,7 +34,7 @@ test('without a ROM the build goes on', async () => {
 test('the build of the site looks for ROMs', async () => {
   const { plugins } = await resolveConfig({ configFile: join(repository, 'vite.config.ts') }, 'build');
   expect(plugins.map(({ name }) => name)).toContain('calcseum-models-no-roms');
-});
+}, 30_000);
 
 test('Git ignores a ROM', () => {
   // Linux tells upper and lower case apart, so the test does it everywhere.

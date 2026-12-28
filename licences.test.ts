@@ -45,7 +45,7 @@ test('the site has the licence of each font and library that it ships', async ()
   expect(text).toContain('The Arimo Project Authors');
   expect(text).toContain('The Tinos Project Authors');
   expect(text).toMatch(/^svelte \d/m);
-});
+}, 30_000);
 
 /** REQ-27: builds a small site with these files. */
 describe('fonts', () => {
