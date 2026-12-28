@@ -10,12 +10,13 @@ Each model is a web page of its own. Calcseum shows it in a sandboxed frame and 
 |---|---|
 | [models/hp-35](models/hp-35) | The HP-35 from 1972, with TypeScript and Svelte: a simulator, or an emulator with a [ROM file of the user](models/hp-35/README.md#rom-file). Calcseum shows it at the first visit |
 | [models/mg-880](models/mg-880) | The Casio MG-880 from 1980, with TypeScript and Svelte: a calculator with the game Digital Invader, a melody mode, and sound |
-| [models/hp-48gx](models/hp-48gx) | The HP 48GX from 1993, with TypeScript and Svelte: an emulator of the original program, on the Saturn of `shared/saturn`, with a [ROM file of the user](models/hp-48gx/README.md#rom-file), the drawing and the computer keyboard of the desktop app, and [a memory that the browser keeps](models/hp-48gx/README.md#kept-memory). Without a file, it shows a notice. Sound, memory cards, and files are still missing |
+| [models/hp-48gx](models/hp-48gx) | The HP 48GX from 1993, with TypeScript and Svelte: an emulator of the original program, on the Saturn of `shared/saturn`, with a [ROM file of the user](models/hp-48gx/README.md#rom-file), the drawing and the computer keyboard of the desktop app, and [a memory that the browser keeps](models/hp-48gx/README.md#kept-memory), with the [tones of its beeper](models/hp-48gx/README.md#sound). Without a file, it shows a notice. Memory cards and files are still missing |
 | [models/el-531th](models/el-531th) | The Sharp EL-531TH of the 2010s, with TypeScript and Svelte: a scientific calculator with whole equations, functions, fractions, times, number bases, and statistics |
 | [models/example](models/example) | An invented calculator in plain HTML and JavaScript. The guide explains it |
 | [models/php-example](models/php-example) | The same with an engine in PHP on the server |
 | [shared/calcseum.js](shared/calcseum.js) | The messages with Calcseum, for all models |
 | [shared/saturn](shared/saturn) | The Saturn processor of the HP 48GX in TypeScript, without a memory map, display, or keys. It gives the same results as `src/Calcseum.Saturn` of Calcseum and passes its cases in `cases` |
+| [shared/sound](shared/sound) | The sound output of the MG-880 and the HP 48GX: calculated tones with the Web Audio API, and the common choice of the user for the sound |
 | [docs/guide.md](docs/guide.md) | The guide for authors: messages, sound, server, admission |
 | [server/.htaccess](server/.htaccess) | Rules for the web server: only Calcseum may show the models in a frame, and browsers ask for a new version of each page |
 

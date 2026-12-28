@@ -7,13 +7,13 @@ The Casio MG-880 from 1980 as a simulator: a calculator with the game Digital In
 
 | Path | Content |
 |---|---|
-| `simulator.ts`, `calculator.ts`, `game.ts`, `melody.ts`, `number.ts`, … | The engine. It knows nothing of the page and has no clock. It only reports its tones, see `tone.ts` |
-| `sound-output.ts`, `sound-choice.ts` | Plays the tones, and keeps the choice of the user for the sound |
+| `simulator.ts`, `calculator.ts`, `game.ts`, `melody.ts`, `number.ts`, … | The engine. It knows nothing of the page and has no clock. It only reports its tones, in the form of `tone.ts` in [shared/sound](../../shared/sound); `fading-tone.ts` has the note that becomes quieter |
+| [shared/sound](../../shared/sound) | Plays the tones, and keeps the choice of the user for the sound. The HP 48GX uses it too |
 | `game-clock.ts`, `high-score.ts`, `digits.ts` | The time, the storage, and the random invaders for the engine |
 | `Mg880.svelte` and the other `*.svelte` | The drawing and the operation |
 | `main.ts` | The connection with Calcseum, with the author and the version |
 | `cases` | The test cases of the calculator, a copy |
-| `player.ts`, `shared-cases.ts`, `page.ts`, `fake-audio.ts` | Helpers for the tests |
+| `player.ts`, `shared-cases.ts`, `page.ts` | Helpers for the tests; the sound output that only records is in `shared/sound` |
 | `test-display`, `test-sound` | Pages only for the tests: the display with any text, and the calculated samples of a tone. They do not get into the site |
 
 ## Limits

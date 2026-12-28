@@ -1,3 +1,4 @@
+import type { BeeperChange } from './beeper';
 import { ClockSetting, ticksPerSecond, toTicks } from './clock-setting';
 import type { Hp48gxKey } from './key';
 import { KeyQueue } from './key-queue';
@@ -9,6 +10,7 @@ import type { StateContent } from './state-frame';
 import { StateError, StateReader } from './state-reader';
 import { StateWriter } from './state-writer';
 
+export type { BeeperChange } from './beeper';
 export { Hp48gxAnnunciators, Hp48gxPicture } from './picture';
 export { hp48gxKeys, type Hp48gxKey } from './key';
 export { Hp48gxRom, parseRomFile, type RomFileResult } from './rom-file';
@@ -17,7 +19,7 @@ const unitsPerSecondBig = BigInt(unitsPerSecond);
 
 /**
  * The HP 48GX: runs its original program. It reads no clock and no file: the caller gives the time and keeps the state.
- * Hp48gxEmulator.cs of Calcseum is the reference, without cards, sound, and objects.
+ * Hp48gxEmulator.cs of Calcseum is the reference, without cards and objects.
  */
 export class Hp48gxEmulator {
   readonly #machine: Hp48gxMachine;
@@ -29,9 +31,6 @@ export class Hp48gxEmulator {
 
   /** The time that is too short for a unit, in ticks times units of a second. */
   #remainder = 0n;
-
-  /** The whole seconds by which the origin of the time moved. */
-  #movedSeconds = 0;
 
   /** Starts with an empty memory. */
   constructor(rom: Hp48gxRom) {
@@ -107,8 +106,21 @@ export class Hp48gxEmulator {
       machine.time -= moved;
       this.#targetTime -= moved;
       keys.moveTime(moved);
-      this.#movedSeconds += seconds;
+      machine.movedSeconds += seconds;
     }
+  }
+
+  /** The time of the machine in seconds, on the same base as {@link BeeperChange.time}. It starts at 0, also after {@link restore}. */
+  get time(): number {
+    return this.#machine.seconds;
+  }
+
+  /**
+   * The changes of the beeper since the last call, oldest first. If nobody takes them, only the newest
+   * 65,536 are kept. They are not part of the state.
+   */
+  takeBeeperChanges(): BeeperChange[] {
+    return this.#machine.beeper.take();
   }
 
   readPicture(): Hp48gxPicture {
@@ -142,7 +154,7 @@ export class Hp48gxEmulator {
 
   /** The time since the start in units of the machine, for the tests. It is exact for about 45 hours. */
   get elapsedUnits(): number {
-    return this.#movedSeconds * unitsPerSecond + this.#machine.time;
+    return this.#machine.movedSeconds * unitsPerSecond + this.#machine.time;
   }
 
   #load(reader: StateReader, hasCards: boolean): void {

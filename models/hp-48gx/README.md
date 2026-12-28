@@ -5,7 +5,7 @@ The HP 48GX from 1993: an emulator that runs the original program from a [ROM fi
 - [Hardware](https://github.com/dmaginas/Calcseum/blob/main/_bmad-output/epic-hp-48gx/hp48gx-hardware.md): the memory map, the registers, the timers, the display, and the keys that the emulator has to reproduce, from public descriptions.
 - [Behaviour](https://github.com/dmaginas/Calcseum/blob/main/_bmad-output/epic-hp-48gx/hp48gx-behaviour.md): the cases from the guides of HP, and how the emulator is checked.
 
-The processor is the Saturn of [shared/saturn](../../shared/saturn). The engine here is a port of `src/Calcseum.Hp48gx` of Calcseum, without memory cards, sound, and objects from files. The drawing and the computer keyboard are those of the desktop plugin `src/Calcseum.Hp48gx.Plugin`, after the [look](https://github.com/dmaginas/Calcseum/blob/main/_bmad-output/epic-hp-48gx/hp48gx-look.md): "Calcseum" stands in the place of the logo, and the small picture above 128K RAM is left out. See [Operation](#operation).
+The processor is the Saturn of [shared/saturn](../../shared/saturn). The engine here is a port of `src/Calcseum.Hp48gx` of Calcseum, without memory cards and objects from files. The drawing and the computer keyboard are those of the desktop plugin `src/Calcseum.Hp48gx.Plugin`, after the [look](https://github.com/dmaginas/Calcseum/blob/main/_bmad-output/epic-hp-48gx/hp48gx-look.md): "Calcseum" stands in the place of the logo, and the small picture above 128K RAM is left out. See [Operation](#operation).
 
 | Path | Content |
 |---|---|
@@ -13,11 +13,12 @@ The processor is the Saturn of [shared/saturn](../../shared/saturn). The engine 
 | `processor-state.ts`, `state-writer.ts`, `state-reader.ts`, `state-frame.ts` | The state of the emulator as bytes, in the form of the desktop app |
 | `real-time.ts` | Gives the emulator the time of the device, frame by frame |
 | `state-store.ts`, `keep-times.ts` | The [kept memory](#kept-memory): the only way to the storage of the browser, and when the page stores |
+| `beeper.ts`, `beeper-tones.ts` | The changes of the beeper with their time, and the tones that they become. [shared/sound](../../shared/sound) plays them |
 | `Hp48gx.svelte` and the other `*.svelte` | The drawing and the operation |
 | `drawing.ts`, `key-places.ts`, `key-labels.ts`, `front-labels.ts`, `label-part.ts` | The measures, the places of the keys, and the labels, with the names of the desktop plugin |
 | `computer-keyboard.ts` | The keys of the computer keyboard |
 | `*.glyphs.ts` | The outlines of the letters, with the licence of their font beside them; `extract-glyphs.py` writes them |
-| `main.ts` | The connection with Calcseum, with the author, the version, and the entries for the ROM file |
+| `main.ts` | The connection with Calcseum, with the author, the version, and the entries for the ROM file and the sound |
 | `own-rom.ts`, `machines.ts` | Programs of our own, with which the tests check the emulator without a ROM |
 | `original-program.ts`, `display-reader.ts`, `shared-cases.ts` | The tests with the original program: they read the text of the display |
 | `cases` | The test cases, a copy |
@@ -27,7 +28,7 @@ The processor is the Saturn of [shared/saturn](../../shared/saturn). The engine 
 
 - Press the keys with the mouse or a finger. A key counts when it goes down and stays down as long as you hold it; you can hold several at the same time. A finger may also touch the gap beside a key: the nearer key counts, as on the HP-35.
 - The calculator fills the window. Where a pixel of the display comes within 1 % of a whole number of screen pixels, each of its 131 × 64 pixels gets exactly that number, so that all are squares of the same size; otherwise they are drawn as measured, slightly soft at the edges, as in the desktop app.
-- The contrast, the back, the card slots, and the sound are missing.
+- The contrast, the back, and the card slots are missing.
 
 ### Computer keyboard
 
@@ -90,6 +91,17 @@ The menu shows whether the program runs, here with a file named `gxrom-k`.
 | `No program: gxrom-k is not a program of the HP 48GX` | The file has no text of a version |
 | `No program: gxrom-k is damaged, its checksum is wrong` | A part of the file was changed |
 | `No program: gxrom-k cannot be read` | The browser could not read the file, for example because you have no permission to read it |
+
+## Sound
+
+The beeper sounds as the program switches it: `BEEP`, the error beep, and the alarms. `440 1 BEEP` is one second of the note A. Flag −56 set turns the error beep and `BEEP` off.
+
+- The tones are calculated: a square wave with the Web Audio API. There is no recording. They count in the time of the calculator, so its speed sets their pitch and their length.
+- `Sound` in the menu turns the sound off and on. The program runs the same without it. The choice counts for all models of this repository, and the browser keeps it under the name `calcseum-models.sound`, see the [guide](../../docs/guide.md#sound). If the browser refuses the storage, the choice stays until the page is closed or another model is chosen.
+- A tone ends at once when you turn the sound off, when the page is hidden, and when you remove or change the ROM file. Its rest does not come back, also not from a [kept memory](#kept-memory); the next tone is heard again. Because the calculator stands still while the page is hidden, an alarm of this time sounds only at the return.
+- A browser allows sound only after an action of the user. So each key opens the sound output, before the program makes its tone. A tone that comes before the first action waits, but not longer than a second after its end.
+- After 30 seconds of silence, the sound output pauses. The next key or tone starts it again.
+- If the browser cannot play sound, everything else works, without a message. An iPhone that is set to silent stays silent. There is no volume control.
 
 ## Time
 

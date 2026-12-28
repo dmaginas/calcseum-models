@@ -1,9 +1,9 @@
+import { silence, type Tone } from '../../shared/sound/tone';
 import { Mg880Calculator } from './calculator';
 import { Mg880Game } from './game';
 import type { Mg880Key } from './key';
 import { Mg880Melody } from './melody';
 import type { SwitchPosition } from './switch-position';
-import { silence, type Tone } from './tone';
 
 const darkDisplay = '        ';
 const songDisplay = '       ≡';

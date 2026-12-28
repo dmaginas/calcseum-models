@@ -1,5 +1,6 @@
+import { createSteadyTone, silence, type Tone } from '../../shared/sound/tone';
+import { createFadingTone } from './fading-tone';
 import type { Mg880Key } from './key';
-import { createFadingTone, createSteadyTone, silence, type Tone } from './tone';
 
 const lowDo = 500;
 const lowRe = 564;

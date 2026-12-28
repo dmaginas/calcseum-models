@@ -5,6 +5,8 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import type { Key } from '../../shared/calcseum.js';
+  import { SoundOutput } from '../../shared/sound/sound-output';
+  import { silence, type Tone } from '../../shared/sound/tone';
   import CalculatorKey from './CalculatorKey.svelte';
   import CaseDrawing from './CaseDrawing.svelte';
   import { findCalculatorKey } from './computer-keyboard';
@@ -16,9 +18,7 @@
   import LiquidCrystalDisplay from './LiquidCrystalDisplay.svelte';
   import ModeSwitch from './ModeSwitch.svelte';
   import { Mg880Simulator } from './simulator';
-  import { SoundOutput } from './sound-output';
   import type { SwitchPosition } from './switch-position';
-  import { silence, type Tone } from './tone';
 
   interface Props {
     /** Gives the next invader of the game, 0 to 9. */

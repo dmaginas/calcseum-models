@@ -1,5 +1,5 @@
-import { Voice } from '../sound-output';
-import type { Tone } from '../tone';
+import { Voice } from '../../../shared/sound/sound-output';
+import type { Tone } from '../../../shared/sound/tone';
 
 /** A tone with its start and, if it does not end by itself, its end, in seconds. */
 export type TimedTone = [tone: Tone, start: number, end?: number];

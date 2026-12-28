@@ -1,12 +1,13 @@
 import { expect, type Page, test } from '@playwright/test';
 import { calcseumPort, modelsPort } from '../../tests/ports.ts';
-import { type FakeAudio, installFakeAudio } from './fake-audio';
+import { type FakeAudio, installFakeAudio } from '../../shared/sound/fake-audio';
+import { createSteadyTone, type Tone } from '../../shared/sound/tone';
+import { createFadingTone } from './fading-tone';
 import type { Mg880Key } from './key';
 import {
   choose, click, expectDisplay, expectReady, findCode, findKey, focusModel, open, position, sendKey, setHidden,
 } from './page';
 import type { TimedTone } from './test-sound/main';
-import { createFadingTone, createSteadyTone, type Tone } from './tone';
 
 /**
  * The sound in the browser. The sources are those of mg880-behaviour.md, Sound and Melody mode; the numbers of the

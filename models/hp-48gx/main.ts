@@ -1,18 +1,34 @@
 import { mount } from 'svelte';
 import { connect, type MenuEntry } from '../../shared/calcseum.js';
+import { readSoundChoice, storeSoundChoice } from '../../shared/sound/sound-choice';
 import { type Hp48gxRom, parseRomFile, type RomFileResult } from './emulator';
 import Hp48gx from './Hp48gx.svelte';
 
-/** The HP 48GX from 1993. It runs only the original program, from a ROM file that the user chooses. */
-const calculator = mount(Hp48gx, { target: document.body });
+let isSoundOn = readSoundChoice();
 
-const chooseEntry = { id: 'choose-rom', text: 'Choose ROM file…', file: true };
-const removeEntry = { id: 'remove-rom', text: 'Remove ROM file' };
+/** The HP 48GX from 1993. It runs only the original program, from a ROM file that the user chooses. */
+const calculator = mount(Hp48gx, { target: document.body, props: { startsWithSound: isSoundOn } });
+
+const chooseEntry: MenuEntry = { id: 'choose-rom', text: 'Choose ROM file…', file: true };
+const removeEntry: MenuEntry = { id: 'remove-rom', text: 'Remove ROM file' };
 
 const noFile = 'No program: no ROM file chosen';
 
-const getContent = (engineLine: string, menu: MenuEntry[] = [chooseEntry]) =>
-  ({ author: 'Dimos Maginas', version: '1.1.0', engineLine, menu });
+let engineLine = noFile;
+let romEntries = [chooseEntry];
+
+const getContent = () => ({
+  author: 'Dimos Maginas',
+  version: '1.2.0',
+  engineLine,
+  menu: [...romEntries, { id: 'sound', text: 'Sound', checked: isSoundOn }],
+});
+
+function showRom(line: string, ...entries: typeof romEntries): void {
+  engineLine = line;
+  romEntries = entries;
+  update(getContent());
+}
 
 /** Counts what the user chose, so that a file that is read or opened slowly does not replace a later choice. */
 let choices = 0;
@@ -24,7 +40,7 @@ async function run(rom: Hp48gxRom | undefined, choice: number): Promise<boolean>
   return isWanted();
 }
 
-const update = connect(getContent(noFile), {
+const update = connect(getContent(), {
   pressKey: calculator.pressComputerKey,
   releaseKey: calculator.releaseComputerKey,
   releaseAll: calculator.releaseHeldKeys,
@@ -36,11 +52,10 @@ const update = connect(getContent(noFile), {
     }
 
     // Calcseum keeps a file that is not valid too, so the reason is there again at the next visit, until its removal.
-    update(
-      getContent(
-        rom ? `Emulator: ${file.name}, revision ${rom.revision}` : `No program: ${problem}`,
-        [chooseEntry, removeEntry],
-      ),
+    showRom(
+      rom ? `Emulator: ${file.name}, revision ${rom.revision}` : `No program: ${problem}`,
+      chooseEntry,
+      removeEntry,
     );
   },
   async choose(id) {
@@ -48,8 +63,13 @@ const update = connect(getContent(noFile), {
       const choice = ++choices;
       update.forgetFile(); // At once, so that it does not reach a file that the user chooses meanwhile.
       if (await run(undefined, choice)) {
-        update(getContent(noFile));
+        showRom(noFile, chooseEntry);
       }
+    } else if (id === 'sound') {
+      isSoundOn = !isSoundOn;
+      storeSoundChoice(isSoundOn);
+      calculator.turnSound(isSoundOn);
+      update(getContent());
     }
   },
 });

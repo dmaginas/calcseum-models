@@ -8,6 +8,7 @@ export const name = 'HP 48GX';
 
 export const chooseText = 'Choose ROM file…';
 export const removeText = 'Remove ROM file';
+export const soundText = 'Sound';
 export const noFileLine = 'No program: no ROM file chosen';
 
 /** Opens Calcseum with its shipped list and the HP 48GX as the last model, so the page shows it at once. */
@@ -104,11 +105,11 @@ export async function chooseFile(page: Page, { name, content }: RomFile): Promis
   await (await opened).setFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(content) });
 }
 
-/** The line about the engine, and all entries of the model after it. */
+/** The line about the engine, and all entries of the model after it. `Sound` is always the last of them. */
 export async function expectMenu(page: Page, line: string, ...entries: string[]): Promise<void> {
   await page.getByRole('button', { name: 'Menu' }).click();
   await expect(page.locator('li.engine')).toHaveText(line);
-  await expect(page.locator('li.engine ~ li')).toHaveText([...entries, 'Licences']);
+  await expect(page.locator('li.engine ~ li')).toHaveText([...entries, soundText, 'Licences']);
   await page.keyboard.press('Escape');
   await expect(page.locator('li.engine')).toHaveCount(0);
 }

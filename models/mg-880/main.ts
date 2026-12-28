@@ -1,8 +1,8 @@
 import { mount } from 'svelte';
 import { connect } from '../../shared/calcseum.js';
+import { readSoundChoice, storeSoundChoice } from '../../shared/sound/sound-choice';
 import { createDigitSource } from './digits';
 import Mg880 from './Mg880.svelte';
-import { readSoundChoice, storeSoundChoice } from './sound-choice';
 
 let isSoundOn = readSoundChoice();
 

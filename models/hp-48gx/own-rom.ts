@@ -4,6 +4,12 @@ import { type Hp48gxRom, parseRomFile } from './rom-file';
 const size = 1 << 20;
 const half = size / 2;
 
+// In seconds, all measured on the emulator with the display on: a round of a wait, what else a half wave of createBeeper
+// needs, and the end of its wave, which only the second half has.
+const timeOfRound = 6.918e-6;
+const timeAroundWait = 1.5e-5;
+const timeOfWaveEnd = 7.6e-6;
+
 // An odd address, as in the original (hp48gx-hardware.md, 9.2).
 const versionAddress = 0x7f001;
 
@@ -82,6 +88,39 @@ export class OwnRom {
   }
 
   /**
+   * A program that sleeps until a key goes down. Then it plays these tones one after the other, waits until no key is
+   * down, and sleeps again. A frequency of 0 is a pause. The first row of the picture shows the number of keys, as in
+   * {@link OwnRom.createPressCounter}, also during a tone.
+   */
+  static createBeeper(...tones: { frequency: number; seconds: number }[]): OwnRom {
+    const rom = OwnRom.createWithDisplay();
+    const start = rom.here;
+    // C=0 A, and all rows of the keys.
+    rom.add('D2').loadC(0x1ff, 3).add(OwnRom.setOutput);
+    const release = rom.here;
+    // ?C#0 A: a key is still down.
+    rom.add(OwnRom.readInputToC).gotoIf('8AE', release).add(OwnRom.sleep);
+    for (const { frequency, seconds } of tones) {
+      if (frequency === 0) {
+        rom.#wait(seconds);
+        continue;
+      }
+
+      // D counts the waves: D=C A, and D=D-1 A.
+      rom.loadC(Math.round(seconds * frequency) - 1, 5).add('D7');
+      const wave = rom.here;
+      const wait = 1 / (2 * frequency) - timeAroundWait;
+      rom.loadC(0x9ff, 3).add(OwnRom.setOutput).#wait(wait);
+      rom.loadC(0x1ff, 3).add(OwnRom.setOutput).#wait(wait - timeOfWaveEnd);
+      rom.add('CF').gotoIf('5', wave);
+    }
+
+    return rom.goto(start)
+      // A=DAT0 A, A=A+1 A, DAT0=A A: the tones do not use A.
+      .at(OwnRom.interrupt).pointTo(OwnRom.ram).add('142', 'E4', '140', OwnRom.returnFromInterrupt);
+  }
+
+  /**
    * Begins a program: the registers are at 00100, the RAM is at 80000, and the display shows the RAM from its start,
    * 64 rows without a menu. An interrupt goes to {@link OwnRom.interrupt}, where the caller puts a code.
    */
@@ -125,6 +164,14 @@ export class OwnRom {
   /** LC. P must be 0. */
   loadC(value: number, nibbles: number): this {
     return this.add('3', lowFirst(nibbles - 1, 1), lowFirst(value, nibbles));
+  }
+
+  /** Counts C down. */
+  #wait(seconds: number): this {
+    this.loadC(Math.round(seconds / timeOfRound), 5);
+    const round = this.here;
+    // C=C-1 A, and GONC back.
+    return this.add('CE').gotoIf('5', round);
   }
 
   /** D0=(5). */

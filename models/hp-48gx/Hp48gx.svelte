@@ -1,10 +1,13 @@
 <!--
-  @component The HP 48GX: passes the keys to the emulator and shows its picture. It gives the emulator the time of the
-  device in each frame, and lets the browser keep its state. Without a valid ROM file, nothing runs, and the display says
-  so. The drawing is that of the desktop plugin (hp48gx-look.md).
+  @component The HP 48GX: passes the keys to the emulator, shows its picture, and plays the tones of its beeper. It
+  gives the emulator the time of the device in each frame, and lets the browser keep its state. Without a valid ROM
+  file, nothing runs, and the display says so. The drawing is that of the desktop plugin (hp48gx-look.md).
 -->
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { Key } from '../../shared/calcseum.js';
+  import { SoundOutput } from '../../shared/sound/sound-output';
+  import { BeeperTones, type ToneStep } from './beeper-tones';
   import { findCalculatorKey } from './computer-keyboard';
   import CalculatorKey from './CalculatorKey.svelte';
   import CaseDrawing from './CaseDrawing.svelte';
@@ -16,10 +19,25 @@
   import { RealTime } from './real-time';
   import { type OpenedState, StateStore } from './state-store';
 
+  interface Props {
+    /** At the start. Later, `turnSound` changes it. */
+    startsWithSound: boolean;
+  }
+
+  let { startsWithSound }: Props = $props();
+
   const states = new StateStore();
 
+  /**
+   * The page notices the end of a tone only in the next frame. If a tone starts later by this time, in seconds, its end is
+   * still ahead then, and its length is exact (hp48gx-hardware.md, 12.8).
+   */
+  const toneDelay = 0.04;
+  const output = new SoundOutput(undefined, toneDelay);
+  let isSoundOn = untrack(() => startsWithSound);
+
   /** The calculator that runs. */
-  let running: (OpenedState & { realTime: RealTime; keepTimes: KeepTimes }) | undefined;
+  let running: (OpenedState & { realTime: RealTime; keepTimes: KeepTimes; tones: BeeperTones }) | undefined;
 
   /** The storing of the last state of the calculator that ran before. */
   let closing = Promise.resolve();
@@ -57,9 +75,21 @@
 
     const { emulator } = opened;
     emulator.setClock(new Date());
-    running = { ...opened, realTime: new RealTime(emulator, Date.now()), keepTimes: new KeepTimes(performance.now()) };
+    running = {
+      ...opened,
+      realTime: new RealTime(emulator, Date.now()),
+      keepTimes: new KeepTimes(performance.now()),
+      tones: new BeeperTones(!emulator.isIdle), // While a tone sounds, the program does not sleep.
+    };
     picture = emulator.readPicture();
     followVisibility();
+  }
+
+  /** Off, the program runs the same. A tone that sounds at this moment does not come back. */
+  export function turnSound(isOn: boolean): void {
+    isSoundOn = isOn;
+    output.stop();
+    running?.tones.skip();
   }
 
   /**
@@ -81,6 +111,8 @@
     } else {
       release(`computer ${computerKey.code || computerKey.key}`);
     }
+
+    unlockSound();
   }
 
   export function releaseHeldKeys(): void {
@@ -94,6 +126,7 @@
       running.realTime.pass(Date.now());
       closing = running.keep();
       running = undefined;
+      output.stop();
     }
 
     releaseHeldKeys();
@@ -102,7 +135,7 @@
 
   /**
    * While the page is hidden, the emulator stands still; at the return its clock gets the missed time. The state is stored
-   * at once, because a hidden page can end without a further event.
+   * at once, because a hidden page can end without a further event. A tone ends, and its rest is not heard at the return.
    */
   function followVisibility(): void {
     cancelAnimationFrame(frame);
@@ -113,6 +146,9 @@
     const { realTime } = running;
     if (document.hidden) {
       realTime.hide(Date.now());
+      takeTones();
+      running.tones.skip();
+      output.stop();
       void running.keep();
     } else {
       realTime.show(Date.now());
@@ -127,12 +163,38 @@
 
     const { emulator, realTime, keepTimes } = running;
     realTime.pass(Date.now());
+    playTones();
     picture = emulator.readPicture();
     if (keepTimes.isDue(performance.now(), emulator.isIdle, held.size > 0)) {
       void running.keep();
     }
 
     frame = requestAnimationFrame(advance);
+  }
+
+  /** What the beeper did since the last call. Without sound, the changes are taken too, and nothing is played. */
+  function takeTones(): ToneStep | undefined {
+    return running?.tones.next(running.emulator.takeBeeperChanges(), running.emulator.time);
+  }
+
+  function playTones(): void {
+    const step = takeTones();
+    if (!step || !isSoundOn) {
+      return;
+    }
+
+    if (step.after === undefined) {
+      output.play(step.tone);
+    } else {
+      output.continueAfter(step.after, step.tone);
+    }
+  }
+
+  /** Call it after each action of the user had its effect. */
+  function unlockSound(): void {
+    if (isSoundOn) {
+      output.unlock();
+    }
   }
 
   function identifyPointer(event: PointerEvent): string {
@@ -151,6 +213,11 @@
     }
   }
 
+  function releasePointer(event: PointerEvent): void {
+    release(identifyPointer(event));
+    unlockSound();
+  }
+
   /** The emulator hears that a key is down when the first holds it, and up when nothing holds it any more. */
   function changeHeld(next: ReadonlyMap<string, Hp48gxKey>): void {
     const before = new Set(held.values());
@@ -167,6 +234,10 @@
       }
     }
 
+    if (running && isSoundOn && [...after].some((key) => !before.has(key))) {
+      output.open(); // The program makes its tone later, in a frame, when a phone allows no sound.
+    }
+
     held = next;
     if (before.size > 0 || after.size > 0) {
       running?.keepTimes.noteWork(performance.now());
@@ -175,7 +246,7 @@
 </script>
 
 <svelte:window
-  onpointerup={(event) => release(identifyPointer(event))}
+  onpointerup={releasePointer}
   onpointercancel={(event) => release(identifyPointer(event))}
 />
 

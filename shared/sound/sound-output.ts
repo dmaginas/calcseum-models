@@ -1,4 +1,4 @@
-import type { Tone } from './tone';
+import { silence, type Tone } from './tone';
 
 // All times are in seconds.
 
@@ -29,26 +29,49 @@ export class Voice {
   /** Falls to 0 when the tone ends early, so nobody has to know the volume of this moment. */
   readonly #fader: GainNode;
 
+  /** The parts of the tone change this volume. */
+  readonly #gain: AudioParam;
+
+  /** The volume after the parts so far, without the loudness, and the end of its last ramp. */
+  #volume = 0;
+  #rampEnd: number;
+
+  /** The moment from which the length of an open tone counts: its start, unless a part came too late. */
+  #origin: number;
+
   #end: number;
 
   /** @param start In the time of the context, like all times here. */
   constructor(context: BaseAudioContext, tone: Tone, start: number) {
     const volume = context.createGain();
     this.start = start;
+    this.#origin = start;
+    this.#rampEnd = start;
+    this.#gain = volume.gain;
     this.#oscillator = context.createOscillator();
     this.#fader = context.createGain();
     this.#oscillator.type = 'square';
     this.#oscillator.connect(volume).connect(this.#fader).connect(context.destination);
-    this.#end = schedule(tone, start, this.#oscillator.frequency, volume.gain);
+    this.#gain.setValueAtTime(0, start);
+    this.#end = this.#schedule(tone, start);
     this.#oscillator.start(start);
-    if (this.#end < Infinity) {
-      this.#oscillator.stop(this.#end + rampTime);
-    }
+    this.#planStop();
   }
 
   /** Infinity while the tone is open. */
   get end(): number {
     return this.#end;
+  }
+
+  /**
+   * The open part ends when the tone has lasted so many seconds in all, and these parts follow it without a new wave.
+   * @param earliest If that moment is over, this one counts, and everything after it comes later by the same time.
+   */
+  continueAfter(seconds: number, tone: Tone, earliest: number): void {
+    const time = Math.max(this.#origin + seconds, earliest);
+    this.#origin = time - seconds;
+    this.#end = this.#schedule(tone, time);
+    this.#planStop();
   }
 
   /** Ends the tone without a click, unless it ends earlier. */
@@ -67,44 +90,48 @@ export class Voice {
     this.#oscillator.stop();
     this.#fader.disconnect();
   }
-}
 
-/** @returns When the tone ends. Its volume then falls to 0 within the time of a ramp. */
-function schedule(tone: Tone, start: number, frequency: AudioParam, gain: AudioParam): number {
-  let time = start;
-  let volume = 0;
-  let rampEnd = start;
-  gain.setValueAtTime(0, start);
-  const changeVolume = (next: number) => {
-    const rampStart = Math.max(time, rampEnd); // The rest of a note can begin with a part that is shorter than a ramp.
-    rampEnd = rampStart + rampTime;
-    gain.setValueAtTime(volume * loudness, rampStart);
-    gain.linearRampToValueAtTime(next * loudness, rampEnd);
-    volume = next;
-  };
-
-  for (const part of tone) {
-    const end = time + (part.seconds ?? Infinity);
-    if (part.volume !== volume) {
-      changeVolume(part.volume);
+  #planStop(): void {
+    if (this.#end < Infinity) {
+      this.#oscillator.stop(this.#end + rampTime);
     }
+  }
 
-    // A gap ends the tone before at its own pitch.
-    if (part.volume > 0) {
-      frequency.setValueAtTime(part.startFrequency, time);
-      if (part.endFrequency !== part.startFrequency) {
-        frequency.linearRampToValueAtTime(part.endFrequency, end);
+  /** @returns When the parts end. The volume then falls to 0 within the time of a ramp. */
+  #schedule(tone: Tone, start: number): number {
+    const { frequency } = this.#oscillator;
+    let time = start;
+    for (const part of tone) {
+      const end = time + (part.seconds ?? Infinity);
+      if (part.volume !== this.#volume) {
+        this.#changeVolume(part.volume, time);
       }
+
+      // A gap ends the tone before at its own pitch.
+      if (part.volume > 0) {
+        frequency.setValueAtTime(part.startFrequency, time);
+        if (part.endFrequency !== part.startFrequency) {
+          frequency.linearRampToValueAtTime(part.endFrequency, end);
+        }
+      }
+
+      time = end;
     }
 
-    time = end;
+    if (time < Infinity && this.#volume > 0) {
+      this.#changeVolume(0, time);
+    }
+
+    return time;
   }
 
-  if (time < Infinity && volume > 0) {
-    changeVolume(0);
+  #changeVolume(next: number, time: number): void {
+    const rampStart = Math.max(time, this.#rampEnd); // The rest of a note can begin with a part that is shorter than a ramp.
+    this.#rampEnd = rampStart + rampTime;
+    this.#gain.setValueAtTime(this.#volume * loudness, rampStart);
+    this.#gain.linearRampToValueAtTime(next * loudness, this.#rampEnd);
+    this.#volume = next;
   }
-
-  return time;
 }
 
 /**
@@ -113,6 +140,7 @@ function schedule(tone: Tone, start: number, frequency: AudioParam, gain: AudioP
  */
 export class SoundOutput {
   readonly #createContext: () => AudioContext;
+  readonly #delay: number;
   #context: AudioContext | undefined;
 
   /** The last tone. It can be over. */
@@ -124,8 +152,10 @@ export class SoundOutput {
   #discardTimer: ReturnType<typeof setTimeout> | undefined;
   #closeTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(createContext: () => AudioContext = () => new AudioContext()) {
+  /** @param delay A new tone starts later by these seconds, so that `continueAfter` can come a little after its end. */
+  constructor(createContext: () => AudioContext = () => new AudioContext(), delay = 0) {
     this.#createContext = createContext;
+    this.#delay = delay;
   }
 
   /** Replaces the current tone. It never fails. Silence does not discard a tone that still waits: it is heard briefly. */
@@ -139,11 +169,42 @@ export class SoundOutput {
     });
   }
 
+  /**
+   * The open part of the current tone ends when the tone has lasted so many seconds in all, or at once if that is over.
+   * These parts follow it in the same tone. The length is exact if the call comes at most the delay of the constructor
+   * after that end; a later call makes the tone longer. Without an open tone, the parts are a new tone. While the browser does not allow sound yet, only the parts behind the last gap wait.
+   */
+  continueAfter(seconds: number, tone: Tone = silence): void {
+    this.#attempt(() => {
+      const context = this.#context;
+      const isRunning = context?.state === 'running';
+      const gap = isRunning ? -1 : tone.findLastIndex(({ volume }) => volume === 0);
+      if (context && this.#voice?.end === Infinity && gap < 0) {
+        this.#voice.continueAfter(seconds, tone, context.currentTime + lead);
+        // A tone that waits has not begun yet, but for the caller it is over now.
+        this.#setTimers(longestDelay);
+      } else if (tone.length > 0) {
+        this.#startTone(tone.slice(gap + 1));
+      }
+    });
+  }
+
+  /** Ends the current tone at once. Unlike with `play(silence)`, nothing is heard later of a tone that still waits. */
+  stop(): void {
+    if (this.#context?.state === 'running') {
+      this.play(silence);
+    } else {
+      this.#discardTone();
+    }
+  }
+
   /** Opens the output without a sound. That takes a while, and the first tone would come late. */
   open(): void {
     this.#attempt(() => {
-      this.#openContext();
-      this.#setTimers();
+      const context = this.#openContext();
+      if (!this.#voice || context.state === 'running') {
+        this.#setTimers(); // Else the tone that waits has its timers already, and does not wait longer.
+      }
     });
   }
 
@@ -185,7 +246,7 @@ export class SoundOutput {
 
   #startTone(tone: Tone): void {
     const context = this.#openContext();
-    const start = context.currentTime + lead;
+    const start = context.currentTime + lead + this.#delay;
     if (context.state === 'running') {
       this.#voice?.endAt(start);
     } else {
@@ -211,8 +272,11 @@ export class SoundOutput {
     }
   }
 
-  /** Plans what happens after the current tone: a tone that nobody could hear goes away, and the output closes. */
-  #setTimers(): void {
+  /**
+   * Plans what happens after the current tone: a tone that nobody could hear goes away, and the output closes.
+   * @param delay When a tone that waits goes away, in seconds. Without it, its length counts from now.
+   */
+  #setTimers(delay?: number): void {
     clearTimeout(this.#discardTimer);
     clearTimeout(this.#closeTimer);
     if (!this.#isOpen || !this.#context) {
@@ -225,7 +289,7 @@ export class SoundOutput {
     }
 
     if (this.#context.state !== 'running') {
-      this.#discardTimer = setTimeout(() => this.#discardTone(), (timeLeft + longestDelay) * 1000);
+      this.#discardTimer = setTimeout(() => this.#discardTone(), (delay ?? timeLeft + longestDelay) * 1000);
     }
 
     this.#closeTimer = setTimeout(() => this.#close(), (timeLeft + silenceTime) * 1000);

@@ -1,4 +1,5 @@
 import { type SaturnBus, SaturnLines, SaturnProcessor } from '../../shared/saturn/index.ts';
+import { Beeper } from './beeper';
 import { keyLines, KeyMatrix } from './key-matrix';
 import { MemoryMap } from './memory-map';
 import { loadProcessor, saveProcessor } from './processor-state';
@@ -26,12 +27,14 @@ const stepsPerSecond = HardwareRegisters.stepsPerSecond;
 
 /**
  * Everything around the processor: memory, registers, timers, and keys. The time is counted in units that fit both
- * speeds. Hp48gxMachine.cs of Calcseum is the reference, without cards and beeper.
+ * speeds. Hp48gxMachine.cs of Calcseum is the reference, without cards.
  */
 export class Hp48gxMachine implements SaturnBus {
   readonly registers = new HardwareRegisters();
 
   readonly keys = new KeyMatrix();
+
+  readonly beeper = new Beeper();
 
   readonly processor: SaturnProcessor;
 
@@ -55,10 +58,19 @@ export class Hp48gxMachine implements SaturnBus {
   /** The time in units. The emulator moves its origin back by whole seconds, so that it stays exact. */
   time = 0;
 
+  /** The whole seconds by which the emulator moved the origin of the time. */
+  movedSeconds = 0;
+
   constructor(rom: Hp48gxRom) {
     this.#memory = new MemoryMap(rom.nibbles, this.registers);
     this.processor = new SaturnProcessor(this);
     this.processor.reset();
+    this.beeper.start(this.processor.out);
+  }
+
+  /** The time since the start in seconds, wherever the origin is. */
+  get seconds(): number {
+    return this.movedSeconds + this.time / unitsPerSecond;
   }
 
   /** The nibbles of the RAM, wherever the program has put it. */
@@ -151,8 +163,10 @@ export class Hp48gxMachine implements SaturnBus {
     return this.keys.read(output);
   }
 
-  /** The processor keeps OUT and gives it to `readInput`. The beeper of bit 11 comes with a later story. */
-  setOutput(): void {}
+  /** The processor keeps OUT and gives it to `readInput`. Only the beeper is noted, with the time at the start of the instruction. */
+  setOutput(output: number): void {
+    this.beeper.update(output, this.seconds);
+  }
 
   isRegisterMemory(address: number): boolean {
     return this.#memory.isRegister(address);
@@ -170,6 +184,7 @@ export class Hp48gxMachine implements SaturnBus {
     this.registers.load(reader);
     this.#memory.load(reader);
     this.#partOfStep = Number(reader.int64());
+    this.beeper.start(this.processor.out);
   }
 
   /** The part of the state that came with the cards (hp48gx-hardware.md, 12.4), with both slots empty. */

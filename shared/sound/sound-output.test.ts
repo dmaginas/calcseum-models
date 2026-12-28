@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { type FakeAudio, installFakeAudio } from './fake-audio';
 import { SoundOutput } from './sound-output';
-import { createFadingTone, createSteadyTone, silence } from './tone';
+import { createSteadyTone, silence, type Tone } from './tone';
 
 /**
  * When the output opens, waits, and closes, with a fake of the browser: REQ-20 and REQ-22 of epic-web-version. The times are
@@ -10,7 +10,10 @@ import { createFadingTone, createSteadyTone, silence } from './tone';
 describe('sound output', () => {
   const hit = createSteadyTone(1088, 0.05);
   const lostLife = createSteadyTone(736, 1.95);
-  const note = createFadingTone(500, 110);
+
+  /** A note of the MG-880: it loses 10 % each 0.11 s, down to 30 %, and stays open. */
+  const note: Tone = [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3].map((volume) =>
+    ({ startFrequency: 500, endFrequency: 500, volume, seconds: volume > 0.3 ? 0.11 : undefined }));
 
   let audio: FakeAudio;
   let output: SoundOutput;
@@ -144,6 +147,193 @@ describe('sound output', () => {
       await wait(0.03);
       expect(audio.hear()).toBe('1088 100%');
     });
+  });
+
+  /** For a program that reports only the start of its tone, and later its end: REQ-21 of epic-hp-48gx. */
+  describe('an open tone that gets its length later', () => {
+    const beep: Tone = [{ startFrequency: 440, endFrequency: 440, volume: 1 }];
+    const higher: Tone = [{ startFrequency: 880, endFrequency: 880, volume: 1 }];
+    const pause = { startFrequency: 0, endFrequency: 0, volume: 0, seconds: 0.1 };
+
+    test.each([0.3, 0.29])('lasts that long, also if the length comes after %f s', async (moment) => {
+      output.play(beep);
+      await wait(moment);
+      output.continueAfter(0.3);
+      await wait(1);
+      expect(audio.hear()).toBe('');
+      expect(lengths()).toEqual([0.3015]);
+    });
+
+    test('ends at once if the length is over', async () => {
+      output.play(beep);
+      await wait(0.5);
+      output.continueAfter(0.3);
+      await wait(0.012);
+      expect(audio.hear()).toBe('');
+      expect(lengths()).toEqual([0.5015]);
+    });
+
+    /** The delay of the HP 48GX, an own choice. */
+    describe('and starts 40 ms later', () => {
+      beforeEach(() => {
+        output = new SoundOutput(undefined, 0.04);
+      });
+
+      test.each([0, 0.017, 0.035])('has its exact length if its end is noticed %f s late', async (late) => {
+        output.play(beep);
+        await wait(0.045);
+        expect(audio.hear()).toBe('');
+        await wait(0.01);
+        expect(audio.hear()).toBe('440 100%');
+        await wait(0.045 + late);
+        output.continueAfter(0.1);
+        await wait(1);
+        expect(lengths()).toEqual([0.1015]);
+      });
+
+      test('has it also after a change of pitch that is noticed late', async () => {
+        output.play(beep);
+        await wait(0.135);
+        output.continueAfter(0.1, higher);
+        await wait(0.01);
+        expect(audio.hear()).toBe('440 100%');
+        await wait(0.01);
+        expect(audio.hear()).toBe('880 100%');
+        await wait(0.08);
+        output.continueAfter(0.2);
+        await wait(1);
+        expect(lengths()).toEqual([0.2015]);
+      });
+
+      test('is not heard after a stop before its start', async () => {
+        output.play(beep);
+        await wait(0.02);
+        output.stop();
+        for (let i = 0; i < 100; i++) {
+          await wait(0.001);
+          expect(audio.hear()).toBe('');
+        }
+
+        expect(audio.sounds).toEqual([]);
+      });
+    });
+
+    test('goes on in another pitch, without a second tone', async () => {
+      output.play(beep);
+      await wait(0.2);
+      output.continueAfter(0.195, higher);
+      await wait(0.004);
+      expect(audio.hear()).toBe('440 100%');
+      await wait(0.007);
+      expect(audio.hear()).toBe('880 100%');
+      output.continueAfter(0.4);
+      await wait(1);
+      expect(lengths()).toEqual([0.4065]); // The second part came 5 ms late, so the whole tone gets longer by them.
+    });
+
+    test('goes on after a pause', async () => {
+      output.play(beep);
+      await wait(0.2);
+      output.continueAfter(0.2, [pause, ...higher]);
+      await wait(0.05);
+      expect(audio.hear()).toBe('');
+      await wait(0.08);
+      expect(audio.hear()).toBe('880 100%');
+      output.stop();
+      await wait(0.02);
+      expect(audio.hear()).toBe('');
+      expect(audio.sounds).toHaveLength(1);
+    });
+
+    test('is over: the parts are a new tone, and nothing without parts', async () => {
+      output.continueAfter(0.2);
+      expect(audio.contexts).toBe(0);
+      output.play(hit);
+      await wait(0.1);
+      output.continueAfter(0.2);
+      output.continueAfter(0.2, higher);
+      await wait(0.02);
+      expect(audio.hear()).toBe('880 100%');
+      expect(lengths()[0]).toBe(0.0515);
+    });
+
+    test('closes the output 30 s after its end', async () => {
+      output.play(beep);
+      await wait(40);
+      output.continueAfter(40);
+      await wait(29.9);
+      expect(audio.state).toBe('running');
+      await wait(0.2);
+      expect(audio.state).toBe('suspended');
+    });
+
+    describe('and that the browser does not allow yet', () => {
+      beforeEach(() => {
+        audio.isAllowed = false;
+      });
+
+      const allow = async () => {
+        audio.isAllowed = true;
+        output.unlock();
+        await wait(0);
+      };
+
+      test('is heard completely less than 1 s after its end, also in a second pitch', async () => {
+        output.play(beep);
+        await wait(0.3);
+        output.continueAfter(0.3, [{ ...higher[0]!, seconds: 0.1 }]);
+        await wait(0.9);
+        await allow();
+        await wait(0.35);
+        expect(audio.hear()).toBe('880 100%');
+        await wait(1);
+        expect(lengths()).toEqual([0.4015]);
+      });
+
+      test('is not heard more than 1 s after its end, also if a key opens the output again', async () => {
+        output.play(beep);
+        await wait(2);
+        output.continueAfter(2);
+        await wait(0.9);
+        output.open();
+        await wait(0.2);
+        await allow();
+        await wait(1);
+        expect(audio.sounds).toEqual([]);
+      });
+
+      test('gives its place to the tone behind a pause', async () => {
+        output.play(beep);
+        await wait(0.2);
+        output.continueAfter(0.2, [pause, ...higher]);
+        await allow();
+        await wait(0.02);
+        expect(audio.hear()).toBe('880 100%');
+        expect(audio.sounds).toHaveLength(1);
+      });
+    });
+  });
+
+  test('stop ends a tone at once', async () => {
+    output.stop();
+    expect(audio.contexts).toBe(0);
+    output.play(note);
+    await wait(0.1);
+    output.stop();
+    await wait(0.012);
+    expect(audio.hear()).toBe('');
+  });
+
+  test('stop leaves nothing of a tone that waits', async () => {
+    audio.isAllowed = false;
+    output.play(note);
+    await wait(0.1);
+    output.stop();
+    audio.isAllowed = true;
+    output.unlock();
+    await wait(1);
+    expect(audio.state).toBe('running');
+    expect(audio.sounds).toEqual([]);
   });
 
   test('opens without a sound, and is then ready', async () => {

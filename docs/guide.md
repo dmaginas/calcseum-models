@@ -536,10 +536,11 @@ const update = connect(getContent('No file'), {
 
 ## Sound
 
-Your page plays its sound itself, for example with the [Web Audio API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API). There is no message for it. The Casio MG-880 shows it: [sound-output.ts](../models/mg-880/sound-output.ts) plays its tones, and [sound-choice.ts](../models/mg-880/sound-choice.ts) reads and stores the choice of the user. Calculate your tones, and do not use a recording of an original.
+Your page plays its sound itself, for example with the [Web Audio API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API). There is no message for it. The Casio MG-880 and the HP 48GX show it: [sound-output.ts](../shared/sound/sound-output.ts) plays their tones, and [sound-choice.ts](../shared/sound/sound-choice.ts) reads and stores the choice of the user. Calculate your tones, and do not use a recording of an original.
 
 - **A browser allows sound only after an action of the user.** The frame has `allow="autoplay"`, so in Chrome and Edge a click or a key in the page of Calcseum counts too. Create the `AudioContext` at the first tone, and not when your page loads.
 - **A touch counts only when the finger goes up.** If you start a tone when the finger goes down, the context can stay `suspended`, and the browser does not try again by itself. So call `resume()` again at each `pointerup` and at each key while the state is not `running`.
+- **If the tone comes later than the key, open the output before it.** The program of the HP 48GX makes its tone some time after the key, often when the finger is up again. Then no action of the user runs, and a phone can refuse the sound. So create the `AudioContext` and call `resume()` when the key goes down, and call `resume()` again when it goes up, although there is no tone yet. Do neither while the user has turned the sound off.
 - **Work without sound.** `AudioContext` can be missing, its constructor can throw, and `resume()` can fail or never answer. Your calculator then goes on silently, without a message.
 - **Be silent while the page is hidden.** At `visibilitychange`, end the tone if `document.hidden` is `true`.
 - **An iPhone that is set to silent stays silent.** Safari does that by default. Leave it so.

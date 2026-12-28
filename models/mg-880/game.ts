@@ -1,5 +1,5 @@
+import { createSteadyTone, type Tone } from '../../shared/sound/tone';
 import type { Mg880Key } from './key';
-import { createSteadyTone, type Tone } from './tone';
 
 /** The highest score that the display can show. */
 export const largestScore = 999_999;

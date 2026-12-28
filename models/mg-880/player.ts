@@ -1,8 +1,8 @@
 import { expect } from 'vitest';
+import type { Tone } from '../../shared/sound/tone';
 import { createDigitQueue } from './digits';
 import type { Mg880Key } from './key';
 import { Mg880Simulator } from './simulator';
-import type { Tone } from './tone';
 
 /** A helper for the tests: plays the game with a time and invaders that the test chooses. */
 export class Player {
