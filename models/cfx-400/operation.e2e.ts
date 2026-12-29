@@ -2,15 +2,13 @@ import { expect, type Page, test } from '@playwright/test';
 import { type Cfx400Key, cfx400Keys } from './key';
 import {
   click, clickAt, display, downKeys, drawing, expectDisplay, expectReady, findCode, findKey, focusModel, holdButton, holders,
-  locate, model, name, open, openWithClock, sendKey, setHidden,
+  locate, model, name, open, openWithClock, pass, sendKey, setAlarm, setHidden,
 } from './page';
 import { findKey as findNamedKey } from './shared-cases';
 
 /** The numbers of the requirements are those of epic-casio-cfx400. The displays are in the notation of the shared cases. */
 
 test.use({ timezoneId: 'UTC' });
-
-const pass = (page: Page, milliseconds: number) => page.clock.runFor(milliseconds);
 
 /** Presses computer keys one after the other: `*` is ×. The model has the focus. */
 async function type(page: Page, keys: string): Promise<void> {
@@ -19,16 +17,16 @@ async function type(page: Page, keys: string): Promise<void> {
   }
 }
 
-/** REQ-24: the list, the label of the showcase, and the menu, which has no entry for the sound yet. */
+/** REQ-24: the list, the label of the showcase, and the menu, with the entry for the sound. */
 test('the watch stands in the showcase with its label', async ({ page }) => {
   await open(page);
   await expect(page.locator('footer p')).toHaveText([
-    'Casio CFX-400 1985', 'Model by Dimos Maginas Version 1.0.0', /^http:\/\/127\.0\.0\.1:\d+\/cfx-400\/$/,
+    'Casio CFX-400 1985', 'Model by Dimos Maginas Version 1.1.0', /^http:\/\/127\.0\.0\.1:\d+\/cfx-400\/$/,
   ]);
   await page.getByRole('button', { name: 'Menu' }).click();
   await expect(page.getByRole('button', { name })).toHaveAttribute('aria-current', 'true');
   await expect(page.locator('li.engine')).toHaveText('Simulator');
-  await expect(page.getByRole('button', { name: 'Sound' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Sound' })).toHaveAttribute('aria-pressed', 'true');
 });
 
 /** REQ-24. Source: manual A p. 9. */
@@ -197,12 +195,6 @@ test('at the return of a hidden page, the time and the stopwatch are right', asy
   await click(page, 'C');
   await expectDisplay(page, 'TU 6-30 10:01 01:AM');
 });
-
-/** Sets the alarm to 10:01 and turns it on; the watch shows the time again. */
-async function setAlarm(page: Page): Promise<void> {
-  await click(page, 'CCCB10A01BLC');
-  await expectDisplay(page, 'TU 6-30 10:00 00:AM Alarm');
-}
 
 /** REQ-24, own choice: an alarm that begins while the page is hidden for 3 s is not made up. */
 test('the alarm of a hidden page does not begin', async ({ page }) => {

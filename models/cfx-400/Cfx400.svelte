@@ -1,12 +1,13 @@
 <!--
   @component The CFX-400: passes the local time, the time since it was opened, the keys, and the computer keyboard to the
   watch, and shows its display. It ends the name of a mode, `C1` or `C2`, after 1 s, tells the watch when B has been held 2 s
-  and when a key goes up, flashes the position of the setting at 1 Hz (decided 2026-12-28), and keeps the state. It has no
-  sound yet, so the tones of the watch are not heard.
+  and when a key goes up, flashes the position of the setting at 1 Hz (decided 2026-12-28), plays the tones, and keeps the
+  state.
 -->
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import type { Key } from '../../shared/calcseum.js';
+  import { SoundOutput } from '../../shared/sound/sound-output';
   import CalculatorKey from './CalculatorKey.svelte';
   import CaseDrawing from './CaseDrawing.svelte';
   import { Cfx400Watch } from './cfx400-watch';
@@ -18,6 +19,14 @@
   import LiquidCrystalDisplay from './LiquidCrystalDisplay.svelte';
   import { StateStore } from './state-store';
   import { readWallClock } from './wall-clock';
+  import { WatchSound } from './watch-sound';
+
+  interface Props {
+    /** At the start. Later, `turnSound` changes it. */
+    startsWithSound: boolean;
+  }
+
+  let { startsWithSound }: Props = $props();
 
   /** In milliseconds, like all times here. */
   const modeNameTime = 1000;
@@ -32,7 +41,9 @@
   const openedAt = performance.now();
 
   const store = new StateStore();
-  const watch = new Cfx400Watch(readWallClock(), store.read());
+  const watch = new Cfx400Watch(readWallClock(), store.read(), (tone) => sound.play(tone));
+  const sound = new WatchSound(new SoundOutput(), () => watch.currentTone);
+  let isSoundOn = untrack(() => startsWithSound);
 
   let display = $state.raw(watch.display);
   let label = $state(writeDisplay(watch.display));
@@ -52,6 +63,7 @@
   const downKeys = $derived(new Set(held.values()));
 
   onMount(() => {
+    updateAudible();
     if (!document.hidden) {
       frame = requestAnimationFrame(advance);
     }
@@ -61,16 +73,29 @@
 
   /**
    * A hidden page counts as not shown (decided 2026-12-29): the time of the absence is passed once, at the return, so that
-   * no alarm of this time is made up. No key stays down, because the page does not hear when it goes up.
+   * no alarm of this time is made up. Of one that began before, the rest is heard. No key stays down, because the page does
+   * not hear when it goes up.
    */
   function followVisibility(): void {
     cancelAnimationFrame(frame);
     if (document.hidden) {
       releaseHeldKeys();
+      updateAudible();
     } else {
       passTime(false);
+      updateAudible();
       advance();
     }
+  }
+
+  function updateAudible(): void {
+    sound.setAudible(isSoundOn && !document.hidden);
+  }
+
+  /** The watch goes on without sound, so the rest of an alarm is heard when the sound is on again. */
+  export function turnSound(isOn: boolean): void {
+    isSoundOn = isOn;
+    updateAudible();
   }
 
   function passTime(isShown = !document.hidden): void {
@@ -81,6 +106,7 @@
 
   function advance(): void {
     passTime();
+    sound.update();
     const now = performance.now();
     if (watch.display.modeName && now - modeNameShownAt >= modeNameTime) {
       watch.endModeName();
@@ -101,6 +127,8 @@
     if (!computerKey.repeat && !held.has(identifyKey(computerKey))) {
       hold(identifyKey(computerKey), findCalculatorKey(computerKey));
     }
+
+    sound.open();
   }
 
   export function releaseComputerKey(computerKey: Key): void {
@@ -109,6 +137,8 @@
     } else {
       release(identifyKey(computerKey));
     }
+
+    sound.open();
   }
 
   export function releaseHeldKeys(): void {
@@ -128,6 +158,12 @@
     if (event.button === 0) {
       hold(identifyPointer(event), key);
     }
+  }
+
+  /** A browser allows the sound of a touch only when the finger goes up. */
+  function releasePointer(event: PointerEvent): void {
+    release(identifyPointer(event));
+    sound.open();
   }
 
   function hold(source: string, key: Cfx400Key | undefined): void {
@@ -186,7 +222,8 @@
 </script>
 
 <svelte:window
-  onpointerup={(event) => release(identifyPointer(event))}
+  onpointerdown={() => sound.open()}
+  onpointerup={releasePointer}
   onpointercancel={(event) => release(identifyPointer(event))}
 />
 <svelte:document onvisibilitychange={followVisibility} />

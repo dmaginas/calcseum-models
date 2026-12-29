@@ -33,12 +33,32 @@ export async function expectReady(page: Page): Promise<void> {
   await expect(display(page)).toBeVisible();
 }
 
-/** Opens the watch at `startTime`. From now on, the time passes only in `page.clock`. */
-export async function openWithClock(page: Page): Promise<void> {
-  await page.clock.install({ time: new Date(new Date(startTime).getTime() - 60_000) });
+/**
+ * Opens the watch. From now on, the time passes only in `page.clock`.
+ * @param clock The time of day in the morning, with two digits for the hour.
+ */
+export async function openWithClock(page: Page, clock = '10:00:00'): Promise<void> {
+  const start = new Date(startTime.replace('10:00:00', clock));
+  await page.clock.install({ time: new Date(start.getTime() - 60_000) });
   await open(page);
-  await page.clock.pauseAt(new Date(startTime));
-  await expectDisplay(page, 'TU 6-30 10:00 00:AM');
+  await page.clock.pauseAt(start);
+  const [hours, minutes, seconds] = clock.split(':');
+  await expectDisplay(page, `TU 6-30 ${Number(hours)}:${minutes} ${seconds}:AM`);
+}
+
+/** Lets the time pass, with all frames. */
+export const pass = (page: Page, milliseconds: number): Promise<void> => page.clock.runFor(milliseconds);
+
+/** Sets the alarm to 10:01 and turns it on; the watch shows the time again. */
+export async function setAlarm(page: Page): Promise<void> {
+  await click(page, 'CCCB10A01BLC');
+  await expectDisplay(page, 'TU 6-30 10:00 00:AM Alarm');
+}
+
+/** Chooses a model or an entry of the model in the menu. */
+export async function choose(page: Page, name: string): Promise<void> {
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('listitem').getByRole('button', { name }).click();
 }
 
 /** What the page of the model contains. */

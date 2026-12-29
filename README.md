@@ -12,12 +12,12 @@ Each model is a web page of its own. Calcseum shows it in a sandboxed frame and 
 | [models/mg-880](models/mg-880) | The Casio MG-880 from 1980, with TypeScript and Svelte: a calculator with the game Digital Invader, a melody mode, and sound |
 | [models/hp-48gx](models/hp-48gx) | The HP 48GX from 1993, with TypeScript and Svelte: an emulator of the original program, on the Saturn of `shared/saturn`, with a [ROM file of the user](models/hp-48gx/README.md#rom-file), the drawing and the computer keyboard of the desktop app, and [a memory that the browser keeps](models/hp-48gx/README.md#kept-memory), with the [tones of its beeper](models/hp-48gx/README.md#sound). It [loads and saves objects as files](models/hp-48gx/README.md#objects-as-files) and takes [memory cards](models/hp-48gx/README.md#memory-cards). Without a ROM file, it shows a notice |
 | [models/el-531th](models/el-531th) | The Sharp EL-531TH of the 2010s, with TypeScript and Svelte: a scientific calculator with whole equations, functions, fractions, times, number bases, and statistics |
-| [models/cfx-400](models/cfx-400) | The Casio CFX-400 from 1985, with TypeScript and Svelte: a watch with a scientific calculator, other number bases, an alarm, and a stopwatch, and [a state that the browser keeps](models/cfx-400/README.md#kept-state). It has no sound yet |
+| [models/cfx-400](models/cfx-400) | The Casio CFX-400 from 1985, with TypeScript and Svelte: a watch with a scientific calculator, other number bases, an alarm, and a stopwatch, with their [sounds](models/cfx-400/README.md#sound), and [a state that the browser keeps](models/cfx-400/README.md#kept-state) |
 | [models/example](models/example) | An invented calculator in plain HTML and JavaScript. The guide explains it |
 | [models/php-example](models/php-example) | The same with an engine in PHP on the server |
 | [shared/calcseum.js](shared/calcseum.js) | The messages with Calcseum, for all models |
 | [shared/saturn](shared/saturn) | The Saturn processor of the HP 48GX in TypeScript, without a memory map, display, or keys. It gives the same results as `src/Calcseum.Saturn` of Calcseum and passes its cases in `cases` |
-| [shared/sound](shared/sound) | The sound output of the MG-880 and the HP 48GX: calculated tones with the Web Audio API, and the common choice of the user for the sound |
+| [shared/sound](shared/sound) | The sound output of the MG-880, the HP 48GX, and the CFX-400: calculated tones with the Web Audio API, and the common choice of the user for the sound |
 | [docs/guide.md](docs/guide.md) | The guide for authors: messages, sound, server, admission |
 | [server/.htaccess](server/.htaccess) | Rules for the web server: only Calcseum may show the models in a frame, and browsers ask for a new version of each page |
 

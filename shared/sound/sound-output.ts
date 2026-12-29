@@ -158,6 +158,11 @@ export class SoundOutput {
     this.#delay = delay;
   }
 
+  /** The browser plays now. False before the first tone, while it does not allow sound, and after a long silence. */
+  get isRunning(): boolean {
+    return this.#context?.state === 'running';
+  }
+
   /** Replaces the current tone. It never fails. Silence does not discard a tone that still waits: it is heard briefly. */
   play(tone: Tone): void {
     this.#attempt(() => {

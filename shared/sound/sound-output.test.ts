@@ -362,6 +362,22 @@ describe('sound output', () => {
     expect(audio.contexts).toBe(1);
   });
 
+  /** For the CFX-400, whose alarm comes without a key: REQ-11 of epic-casio-cfx400. */
+  test('tells whether the browser plays now', async () => {
+    expect(output.isRunning).toBe(false);
+    expect(audio.contexts).toBe(0);
+    audio.isAllowed = false;
+    output.play(hit);
+    await wait(0.1);
+    expect(output.isRunning).toBe(false);
+    audio.isAllowed = true;
+    output.open();
+    await wait(0);
+    expect(output.isRunning).toBe(true);
+    await wait(31);
+    expect(output.isRunning).toBe(false);
+  });
+
   test('closes after 30 s without a tone', async () => {
     output.open();
     await wait(30.1);
