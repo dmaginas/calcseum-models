@@ -41,7 +41,7 @@ const findHeadings = (text: string) =>
 test('the links of the documents lead to files and headings', () => {
   const documents = [
     ['docs', 'guide.md'], ['.', 'README.md'], ['.', 'CONTRIBUTING.md'], ['models/hp-35', 'README.md'], ['models/mg-880', 'README.md'],
-    ['models/el-531th', 'README.md'], ['models/hp-48gx', 'README.md'],
+    ['models/el-531th', 'README.md'], ['models/hp-48gx', 'README.md'], ['models/cfx-400', 'README.md'],
   ] as const;
   for (const [folder, name] of documents) {
     const text = read(join(folder, name));

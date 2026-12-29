@@ -16,7 +16,7 @@ const copies = globSync(['models/*/cases/*.json', 'shared/*/cases/*.json'], { cw
 /** Git can change the ends of the lines. */
 const read = (file: string) => readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
 
-test('Calcseum is there, and the HP-35 and the Saturn have their cases', () => {
+test('Calcseum is there, and the HP-35, the CFX-400, and the Saturn have their cases', () => {
   expect(
     existsSync(originals),
     `The test cases of Calcseum are not in ${originals}. Clone Calcseum beside this repository, or name its folder in CALCSEUM`,
@@ -24,6 +24,7 @@ test('Calcseum is there, and the HP-35 and the Saturn have their cases', () => {
   expect(copies).toEqual(expect.arrayContaining(
     [
       ...['hp-35-functions', 'hp-35-rom', 'hp-35'].map((name) => `models/hp-35/cases/${name}.json`),
+      'models/cfx-400/cases/cfx-400.json',
       'shared/saturn/cases/saturn.json',
     ],
   ));
