@@ -13,6 +13,7 @@ Each model is a web page of its own. Calcseum shows it in a sandboxed frame and 
 | [models/hp-48gx](models/hp-48gx) | The HP 48GX from 1993, with TypeScript and Svelte: an emulator of the original program, on the Saturn of `shared/saturn`, with a [ROM file of the user](models/hp-48gx/README.md#rom-file), the drawing and the computer keyboard of the desktop app, and [a memory that the browser keeps](models/hp-48gx/README.md#kept-memory), with the [tones of its beeper](models/hp-48gx/README.md#sound). It [loads and saves objects as files](models/hp-48gx/README.md#objects-as-files) and takes [memory cards](models/hp-48gx/README.md#memory-cards). Without a ROM file, it shows a notice |
 | [models/el-531th](models/el-531th) | The Sharp EL-531TH of the 2010s, with TypeScript and Svelte: a scientific calculator with whole equations, functions, fractions, times, number bases, and statistics |
 | [models/cfx-400](models/cfx-400) | The Casio CFX-400 from 1985, with TypeScript and Svelte: a watch with a scientific calculator, other number bases, an alarm, and a stopwatch, with their [sounds](models/cfx-400/README.md#sound), and [a state that the browser keeps](models/cfx-400/README.md#kept-state) |
+| [models/ti-30x-plus](models/ti-30x-plus) | The TI-30X Plus MathPrint from 2018, with TypeScript and Svelte: a school calculator that shows fractions, roots, and powers as in a textbook, with exact results, lists, statistics, a function table, complex numbers, and number bases, and [a state that the browser keeps](models/ti-30x-plus/README.md#kept-state) |
 | [models/example](models/example) | An invented calculator in plain HTML and JavaScript. The guide explains it |
 | [models/php-example](models/php-example) | The same with an engine in PHP on the server |
 | [shared/calcseum.js](shared/calcseum.js) | The messages with Calcseum, for all models |
@@ -23,7 +24,7 @@ Each model is a web page of its own. Calcseum shows it in a sandboxed frame and 
 
 ## Build and test
 
-You need [Node.js](https://nodejs.org) 24 or newer and [PHP](https://www.php.net) 8.1 or newer. The tests compare the test cases of the HP-35, the MG-880, the EL-531TH, the HP 48GX, and the CFX-400 with those of Calcseum, and show the models in the real web app. So they also need a current Calcseum in the folder beside this one:
+You need [Node.js](https://nodejs.org) 24 or newer and [PHP](https://www.php.net) 8.1 or newer. The tests compare the test cases of the HP-35, the MG-880, the EL-531TH, the HP 48GX, the CFX-400, and the TI-30X Plus with those of Calcseum, and show the models in the real web app. So they also need a current Calcseum in the folder beside this one:
 
 ```sh
 git clone https://github.com/dmaginas/Calcseum.git
@@ -46,7 +47,7 @@ npm test
 
 To see a model in the showcase while you work on it, run `npm run dev` here and in the folder `web` of Calcseum. For that time, replace `https://calcseum-models.emaginasion.com` in `Calcseum/web/public/models.json` with `http://localhost:5180`, in `ownServers` too. Do not commit this change.
 
-The files in `models/hp-35/cases`, `models/mg-880/cases`, `models/el-531th/cases`, `models/hp-48gx/cases`, `models/cfx-400/cases`, and `shared/saturn/cases` are copies. The originals are in `tests/cases` of Calcseum: change them there first, then copy them. The tests fail while they differ. GitHub compares with the branch `main` of Calcseum, so push Calcseum first.
+The files in `models/hp-35/cases`, `models/mg-880/cases`, `models/el-531th/cases`, `models/hp-48gx/cases`, `models/cfx-400/cases`, `models/ti-30x-plus/cases`, and `shared/saturn/cases` are copies. The originals are in `tests/cases` of Calcseum: change them there first, then copy them. The tests fail while they differ. GitHub compares with the branch `main` of Calcseum, so push Calcseum first.
 
 To measure the speed of the Saturn processor by hand, run `npx vite shared/saturn/throughput --host` and open the address that it shows, also on a phone in the same network. The page runs a loop for one second and shows the GX units per second; at least 16 million are needed. It is not part of the site.
 
@@ -64,7 +65,7 @@ The build writes `licences.txt` into the site: the licence of this repository, o
 
 If Calcseum has another address than `emaginasion.com`, change it in `server/.htaccess` before the build.
 
-A model appears when it is in the list `models.json` of Calcseum, without a new build there. The model itself reports its author and its version, and the label in the showcase shows them with the address of the list. The [shipped list](https://github.com/dmaginas/Calcseum/blob/main/web/public/models.json) has the HP-35, the MG-880, the HP 48GX, the EL-531TH, and the CFX-400, but not the examples. Their entries:
+A model appears when it is in the list `models.json` of Calcseum, without a new build there. The model itself reports its author and its version, and the label in the showcase shows them with the address of the list. The [shipped list](https://github.com/dmaginas/Calcseum/blob/main/web/public/models.json) has the HP-35, the MG-880, the HP 48GX, the EL-531TH, the CFX-400, and the TI-30X Plus, but not the examples. Their entries:
 
 ```json
 {
@@ -86,6 +87,6 @@ A model appears when it is in the list `models.json` of Calcseum, without a new 
 
 [MIT](LICENSE) © 2026 Dimos Maginas. The licence does not cover the name "Calcseum".
 
-The letters on the HP-35, the HP 48GX, and the CFX-400 are outlines of the fonts Arimo and Tinos, under the [SIL Open Font License](models/hp-35/arimo.glyphs.licence.txt). Those on the EL-531TH are outlines of Source Sans 3 and Source Serif 4, under the [SIL Open Font License](models/el-531th/source-sans-3-regular.glyphs.licence.txt) too. Those on the MG-880 are our own drawing.
+The letters on the HP-35, the HP 48GX, and the CFX-400 are outlines of the fonts Arimo and Tinos, under the [SIL Open Font License](models/hp-35/arimo.glyphs.licence.txt). Those on the EL-531TH and the TI-30X Plus are outlines of Source Sans 3 and Source Serif 4, under the [SIL Open Font License](models/el-531th/source-sans-3-regular.glyphs.licence.txt) too. Those on the MG-880 are our own drawing.
 
 This repository contains no ROMs and no logos of manufacturers. You need the right to use a ROM file that you choose. Calcseum is an independent project and is not connected with any calculator manufacturer.
